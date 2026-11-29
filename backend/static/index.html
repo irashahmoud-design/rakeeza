@@ -390,7 +390,7 @@ transition:clip-path .75s cubic-bezier(.65,0,.3,1),opacity .5s}
 <div class="body">
 <section class="chat"><div id="log"></div>
 <div class="dock"><div class="in">
-<form onsubmit="return sub()"><button type="button" class="att" onclick="pick(-1)" aria-label="إرفاق مستند"><svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg><span>إرفاق مستند</span></button><input type="text" id="q" placeholder="اسأل ركيزة أو ارفع مستند…" autocomplete="off"><button class="ic" aria-label="إرسال"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form><input type="file" id="f" hidden></div></div></section>
+<form onsubmit="return sub()"><button type="button" class="att" onclick="pick(-1)" aria-label="إرفاق مستند"><svg viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 01-7.8-7.8l8.6-8.6a3.7 3.7 0 015.2 5.2l-8.6 8.6a1.8 1.8 0 01-2.6-2.6l7.9-7.9"/></svg><span>إرفاق مستند</span></button><input type="text" id="q" placeholder="اسأل ركيزة أو ارفع مستند…" autocomplete="off"><button class="ic" aria-label="إرسال"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form><!-- RK-API: multiple --><input type="file" id="f" multiple hidden></div></div></section>
 <aside class="side" id="sd"></aside><section class="dash" id="dash"></section><section class="fv" id="fv"><div class="fw"><h2>ملف الجمعية</h2><div class="kk" id="ka"></div>
 <div class="kc"><div class="kr"><b>درجة الحوكمة المكتبية المثبتة من ملفاتكم</b><span id="kst"></span></div><div id="kseg"></div><div class="kk">المكتبي يثبت من ملفاتكم، والميداني يقيّمه المقيّم بالزيارة. غياب الدليل ليس عدم التزام، والنتائج تحتاج مراجعة بشرية.</div></div>
 <div class="kt"><button data-t="kf" class="on">الملفات</button><button data-t="kp">المتطلبات</button><button data-t="ke">تفاصيل الدليل</button></div>
@@ -443,8 +443,8 @@ function usr(t){var d=document.createElement('div');d.className='u';d.textConten
 function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
 async function bot(steps,text,card,fu){busy=1;/* RK-API: text دالة = رد حقيقي بعد انتهاء الخطوات */var rkT=typeof text==='function'?text:null,rkE=null;if(!rkT){text=text.replace(/^تمام، /,'');if(text.indexOf('هلا والله')!==0)text=P()+text;}var d=document.createElement('div');d.className='a think';d.innerHTML='<div class="av">'+SP+'</div><div class="ab"><div class="ss"></div><div class="tx"></div></div>';$('log').appendChild(d);
 var ss=d.querySelector('.ss'),tx=d.querySelector('.tx');
-for(var i=0;i<steps.length;i++){var s=document.createElement('div');s.className='st';s.innerHTML='<i></i>'+(steps[i].t||steps[i]);ss.appendChild(s);scr();/* RK-API: خطوة حقيقية */if(steps[i].run){try{await steps[i].run()}catch(e){rkE=e;s.firstChild.textContent='✕';break}}else await wait(700);s.className='st d';s.firstChild.textContent='✓'}
-/* RK-API */if(rkT){text=rkT(rkE);if(!rkE)text=P()+text}
+for(var i=0;i<steps.length;i++){/* RK-API */if(steps[i].skip&&steps[i].skip())continue;var s=document.createElement('div');s.className='st';s.innerHTML='<i></i>'+(steps[i].t||steps[i]);ss.appendChild(s);scr();/* RK-API: خطوة حقيقية */if(steps[i].run){try{await steps[i].run()}catch(e){rkE=e;s.firstChild.textContent='✕';break}}else await wait(700);s.className='st d';s.firstChild.textContent='✓'}
+/* RK-API */if(rkT){text=rkT(rkE);if(!rkE)text=P()+text}/* RK-API: بطاقة تنحسب بعد الخطوات */if(typeof card==='function')card=rkE?null:card()
 for(var j=0;j<text.length;j++){tx.textContent+=text[j];if(j%3==0){scr();await wait(16)}}
 if(card){var c=document.createElement('div');c.className=card.indexOf('class="tiles"')>=0?'':'cd';c.innerHTML=card;d.querySelector('.ab').appendChild(c)}
 if(fu){var f2=document.createElement('div');f2.className='fu';f2.innerHTML=fu.map(function(x){return '<button onclick="ask(this.textContent)">'+x+'</button>'}).join('');d.querySelector('.ab').appendChild(f2)}
@@ -470,7 +470,7 @@ var hit=KD.practices.filter(function(p){var w=p.name.split(' ').sort(function(a,
 if(hit)return bot(['أدوّر على «'+hit.name+'» في الملفات'],'وضع «'+hit.name+'»: '+PS[pst(hit)][0]+'.',condRows(hit),FU.other);
 bot(['أدوّر في ملفات الجمعية'],'في النسخة الحقيقية بدوّر لك على الجواب داخل ملفات الجمعية وأقولك من وين جبته. جرب واحد من الأسئلة المقترحة.',null,FU.other)}
 function sub(){var i=$('q'),v=i.value.trim();if(v)ask(v);i.value='';return false}
-function pick(c){want=(c===-1||c==null)?null:c;$('f').value='';$('f').click()}
+function pick(c){/* RK-API: ما فيه رفع جديد أثناء المعالجة، والتعدد للرفع العام فقط */if(window.rkLock)return;want=(c===-1||c==null)?null:c;$('f').multiple=window.RK_LIVE&&want===null;$('f').value='';$('f').click()}
 function slotUp(key,f){var q=key.split('#'),ix=+q[1],y=allc().filter(function(z){return z.c.code===q[0]})[0];if(!y)return;var c=y.c,t=docName(c.m==='d'?c.v[ix]:c.fi[ix].t),dl=0,done;
 /* RK-API */if(window.RK_LIVE)return rkSlot(key,f,y,ix,t);
 UP[key]=f.name;
@@ -483,12 +483,13 @@ side()})}
 /* RK-API: الرفع والتقييم الحقيقي (في وضع RK_LIVE فقط) */
 function rkEsc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function rkSleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
-async function rkApi(m,u,b){var r;try{r=await fetch(u,{method:m,headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined})}catch(e){throw new Error('ما قدرت أوصل للسيرفر. تأكدوا من الاتصال وجربوا مرة ثانية.')}var j=null;try{j=await r.json()}catch(e){}if(!r.ok)throw new Error(j&&j.detail&&j.detail.message||'صار خطأ في السيرفر ('+r.status+').');return j}
+/* RK-API: طلبات القراءة تعاد عند خطأ عابر */async function rkApi(m,u,b){if(m!=='GET')return rkApi1(m,u,b);for(var k=0;;k++){try{return await rkApi1(m,u,b)}catch(e){if(k>=4||(e.status&&e.status<500))throw e;await rkSleep(2000)}}}
+async function rkApi1(m,u,b){var r;try{r=await fetch(u,{method:m,headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined})}catch(e){throw new Error('ما قدرت أوصل للسيرفر. تأكدوا من الاتصال وجربوا مرة ثانية.')}var j=null;try{j=await r.json()}catch(e){}if(!r.ok){var er=new Error(j&&j.detail&&j.detail.message||'صار خطأ في السيرفر ('+r.status+').');er.code=j&&j.detail&&j.detail.code;er.status=r.status;throw er}return j}
 async function rkPoll(u,ok,ms,late){var end=Date.now()+ms;for(;;){var j=await rkApi('GET',u);if(ok(j))return j;if(Date.now()>end)throw new Error(late);await rkSleep(2000)}}
 function rkRead(f){if(f.status==='failed')throw new Error('ما قدرت أقرأ الملف ('+(f.error||'خطأ غير معروف')+'). تأكدوا إنه سليم وغير محمي بكلمة مرور.');if(f.class_error)throw new Error('قرأت الملف بس ما قدرت أصنّفه ('+f.class_error+'). جربوا بعد شوي.')}
 function rkSts(){var o={};allc().forEach(function(x){o[x.c.code]=x.c.st});return o}
 function rkUps(){var n=0;Object.keys(UP).forEach(function(k){var q=k.split('#'),y=allc().filter(function(z){return z.c.code===q[0]})[0];if(y&&y.c.m!=='d'&&y.c.fi[+q[1]])y.c.fi[+q[1]].up=UP[k]});allc().forEach(function(x){var a=(x.c.fi||[]).filter(function(i){return i.f});if(a.length&&a.every(function(i){return i.up}))n++});KD.counts.fieldUp=n}
-function rkReload(){var d=rkFetchKD();if(!d)throw new Error('انتهى التقييم بس ما قدرت أجيب النتيجة. حدّثوا الصفحة.');KD=d;SCORE=KD.score;rkUps();side();window.kBuild();dash()}
+function rkReload(){var d=rkFetchKD()||rkFetchKD();if(!d)throw new Error('انتهى التقييم بس ما قدرت أجيب النتيجة. حدّثوا الصفحة.');KD=d;SCORE=KD.score;rkUps();side();window.kBuild();dash()}
 /* codes: دالة ترجع الأكواد (تنحسب وقت التقييم). say(st) = نص الرد */
 function rkRun(f,codes,say,field){var st={f:null,codes:[],before:null,after:null},n=rkEsc(f.name),L=180000,t0=0;
 var left=function(){return Math.max(2000,L-(Date.now()-t0))},late='الملف أخذ وقت أطول من المتوقع. بيكمل بالخلفية، حدّثوا الصفحة بعد شوي.';
@@ -500,17 +501,54 @@ return bot([
 {t:field?'أربطه بالمتطلب الميداني':'أقيس الشروط اللي يغطيها وأتحقق من الاقتباس في الصفحة',run:async function(){st.before=rkSts();st.e0=SCORE.earned;st.codes=codes();if(st.f.primary_category==='other')st.codes=[];if(!st.codes.length)return;var v=await rkApi('POST','/api/evaluations',{codes:st.codes});st.run=await rkPoll('/api/evaluations/'+v.id,function(x){if(x.status==='failed')throw new Error('التقييم ما كمل ('+(x.error||'خطأ غير معروف')+').');return x.status==='done'},300000,'التقييم أخذ أكثر من ٥ دقائق. بيكمل بالخلفية، حدّثوا الصفحة بعد شوي.')}},
 {t:'أحدّث الدرجة',run:async function(){rkReload();st.after=rkSts()}}
 ],function(e){return e?e.message:say(st)},null,FU.up)}
+/* RK-API (خطوة 16): رفع عدة ملفات بالطابور، ورسالة وش أثبت كل ملف */
+var RK_MAX=5;
+async function rkSha(f){try{if(!window.crypto||!crypto.subtle)return null;var b=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());return Array.from(new Uint8Array(b)).map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')}catch(e){return null}}
+function rkUuid(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,function(){return (Math.random()*16|0).toString(16)})}
+function rkCut(t,n){t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n?t.slice(0,n-1)+'…':t}
+function rkRow(c,ok){return '<div class="r"><span>'+rkEsc(c.text)+'<br><span class="mu sm">'+ISO(rkEsc(c.code))+(c.page?' · ص'+c.page:'')+(ok?'<br>«'+rkEsc(rkCut(c.quote,120))+'»':'<br>الناقص: '+rkEsc(c.proved_by_other?'ثبت من ملف ثاني، وهذا الملف يذكره فقط.':c.reason||'الملف يذكره فقط وما يثبته.'))+'</span></span><span class="tag '+(ok?'t-ok':'t-wn')+'">'+rkEsc(c.status_label)+'</span></div>'}
+function rkCard(F,note){var by=function(s){return F.conditions.filter(function(c){return c.status===s})},ok=by('evidence_found'),pa=by('partial');
+return '<div class="rkf" data-file="'+rkEsc(F.file_id)+'"><b>'+ISO(rkEsc(F.name))+'</b> <span class="tag">'+rkEsc(F.type_label)+'</span> <span class="mu sm">'+F.page_count+' صفحة</span>'+
+(F.duplicate?'<div class="src">هذا الملف مرفوع من قبل</div>':'')+(note?'<div class="src">'+rkEsc(note)+'</div>':'')+
+'<br><b>أثبت الملف ✅</b>'+(ok.length?ok.map(function(c){return rkRow(c,1)}).join(''):'<div class="src">ما أثبت أي شرط جديد.</div>')+
+(pa.length?'<br><b>جزئي 🟡</b>'+pa.map(function(c){return rkRow(c,0)}).join(''):'')+
+'<div class="src">فحصت وما لقيت دليل: '+F.counts.no_evidence+' شرط'+(F.errors?' · تعذّر فحص '+F.errors:'')+'</div>'+
+'<div class="src">الدرجة: '+sc1(F.score.before)+' ← '+sc1(F.score.after)+'</div></div>'}
+/* ملف واحد من الطابور. يرجّع {ok: كم شرط أثبت، err, stop: نوقف الدفعة} */
+async function rkOneFile(f,batch){var st={f:null,dup:false,ev:null,F:null,t0:0},n=rkEsc(f.name),out={ok:0,err:false,stop:false};
+var left=function(){return Math.max(2000,180000-(Date.now()-st.t0))},late='الملف أخذ وقت أطول من المتوقع. بيكمل بالخلفية، حدّثوا الصفحة بعد شوي.',dup=function(){return st.dup};
+await bot([
+{t:'أرفع «'+n+'»',run:async function(){var u=await rkApi('POST','/api/files/upload-url',{filename:f.name,size:f.size,sha256:await rkSha(f),batch_id:batch});st.f=u.file;if(u.duplicate){st.dup=true;return}var fd=new FormData();fd.append('cacheControl','3600');fd.append('',f);var r;try{r=await fetch(u.upload.url,{method:'PUT',headers:{'x-upsert':'false'},body:fd})}catch(e){throw new Error('انقطع رفع الملف. جربوا مرة ثانية.')}if(!r.ok)throw new Error('ما قدرت أرفع الملف للمخزن ('+r.status+').');await rkApi('POST','/api/files/'+st.f.id+'/complete');st.t0=Date.now()}},
+{t:'أقرأ «'+n+'»',skip:dup,run:async function(){await rkPoll('/api/files/'+st.f.id,function(x){if(x.error==='cost_limit'){var e=new Error('وقفت لحماية رصيدك: قراءة الملف وصلت حد التكلفة.');e.code='cost_limit';throw e}rkRead(x);return x.status==='read'||x.status==='classified'},left(),late)}},
+{t:'أصنّفه',skip:dup,run:async function(){st.f=await rkPoll('/api/files/'+st.f.id,function(x){rkRead(x);return x.status==='classified'},left(),late)}},
+{t:'أفحص الشروط المرتبطة فيه وأتحقق من الاقتباس في الصفحة',skip:dup,run:async function(){await rkApi('POST','/api/files/'+st.f.id+'/index');st.ev=await rkApi('POST','/api/files/'+st.f.id+'/evaluate');if(st.ev.status==='started')await rkPoll('/api/evaluations/'+st.ev.run_id,function(x){if(x.status==='failed')throw new Error('التقييم ما كمل ('+(x.error||'خطأ غير معروف')+').');return x.status==='done'},300000,'التقييم أخذ أكثر من ٥ دقائق. بيكمل بالخلفية، حدّثوا الصفحة بعد شوي.')}},
+{t:'أجهّز نتيجة الملف',run:async function(){if(st.ev&&st.ev.status==='duplicate')st.dup=true;var id=st.ev&&st.ev.duplicate_of||st.f.id;st.F=await rkApi('GET','/api/files/'+id+'/findings'+(st.dup?'?duplicate=true':''));rkReload()}}
+],function(e){if(e){out.err=true;if(e.code==='cost_limit')out.stop=true;return e.message}
+var F=st.F;if(st.dup)return 'هذا الملف مرفوع من قبل. هذي نتيجته السابقة:';
+out.ok=F.counts.evidence_found;
+if(st.ev.status==='cost_stopped'){out.stop=st.ev.scope==='batch';return 'وقفت لحماية رصيدك: وصلنا حد التكلفة قبل ما أفحص شروط هذا الملف.'}
+if(st.ev.status==='no_match'){return 'ما ارتبط هذا الملف بأي شرط، فما صرفت عليه شي في الفحص.'}
+if(st.ev.status==='unclassified')return 'قريت الملف وما قدرت أصنّفه، فما أقيس عليه أي شرط لين يُراجع تصنيفه.';
+if(F.stopped){out.stop=st.ev.scope==='batch';return 'وقفت لحماية رصيدك، وهذا اللي خلص من نتيجة «'+f.name+'»:'}
+return 'خلصت «'+f.name+'»، فحصت له '+st.ev.codes.length+' شرط مرتبط:'},
+function(){return rkCard(st.F,st.ev&&st.ev.status==='no_match'?'ما ارتبط هذا الملف بأي شرط.':st.F.message||'')},FU.up);return out}
+async function rkBatch(files,quiet){window.rkLock=1;busy=1;var extra=files.length>RK_MAX,batch=rkUuid(),ok=0,n=0,bad=0,stop=false;
+try{if(extra){await bot([],'الحد '+RK_MAX+' ملفات في الدفعة الوحدة، فباخذ أول '+RK_MAX+' وتقدرون ترفعون الباقي بعدها.',null);busy=1}
+files=files.slice(0,RK_MAX);
+for(var i=0;i<files.length&&!stop;i++){if(!quiet)usr('📎 '+files[i].name);var r=await rkOneFile(files[i],batch);busy=1;n++;ok+=r.ok;if(r.err)bad++;stop=r.stop}
+if(files.length>1)await bot([],'خلصت الدفعة: '+n+' ملف، وثبت '+ok+' شرط إجمالاً، والدرجة النهائية '+sc1(SCORE.earned)+' من 100.'+(bad?' وتعذّر '+bad+' ملف.':'')+(stop?' وقفت لحماية رصيدك'+(n<files.length?' قبل '+(files.length-n)+' ملف':'')+'.':''),null,FU.up)
+}finally{window.rkLock=0;busy=0}}
 function rkDiff(st){var c=Object.keys(st.after).filter(function(k){return st.after[k]!==st.before[k]}),n={ok:0,men:0,none:0};c.forEach(function(k){if(n[st.after[k]]!=null)n[st.after[k]]++});return {c:c,t:c.length?'تغيّرت حالة '+c.length+' شرط: '+['ok','men','none'].filter(function(k){return n[k]}).map(function(k){return SN[k]+' '+n[k]}).join('، ')+'. ':'ما تغيّرت حالة أي شرط. '}}
 function rkScore(st){return SCORE.earned!==st.e0?'حسبتها وصارت الدرجة '+sc1(SCORE.earned)+' من 100.':'الدرجة ما تغيرت، '+sc1(SCORE.earned)+' من 100.'}
 function rkOther(st){return 'قريت الملف وصنّفته «أخرى»، فما أقيس عليه أي شرط لين يُراجع تصنيفه. '+rkScore(st)}
 function rkOne(st,code){if(st.f.primary_category==='other')return rkOther(st);if(st.run&&st.run.items_error)return 'قريت الملف، بس صار خطأ وأنا أقيس الشرط. جربوا مرة ثانية. '+rkScore(st);var x=allc().filter(function(y){return y.c.code===code})[0],c=x.c;return (c.st==='ok'?'لقيت في الملف دليل على «'+c.t+'» ('+MN[c.m]+')، ضمن ممارسة «'+x.p.name+'». ':'«'+c.t+'»: '+(c.st==='men'?'لقيت إشارة له في الملفات، بس ما تثبته. ':'ما لقيت له دليل في الملفات. '))+rkDiff(st).t+rkScore(st)}
 function rkFile(f,code){var x=code?allc().filter(function(y){return y.c.code===code&&y.c.m!=='f'})[0]:null;
 if(x)return rkRun(f,function(){return [x.c.code]},function(st){return rkOne(st,x.c.code)});
-return rkRun(f,function(){return dgaps().slice(0,30).map(function(y){return y.c.code})},function(st){return st.f.primary_category==='other'?rkOther(st):'قريت الملف وقست '+st.codes.length+' شرط مكتبي. '+rkDiff(st).t+(st.run&&st.run.items_error?'وما قدرت أقيس '+st.run.items_error+' منها. ':'')+rkScore(st)})}
+/* RK-API: شرط ميداني أو غير معروف: نفس مسار الرفع العام */return rkBatch([f],1)}
 function rkSlot(key,f,y,ix,t){var c=y.c,mark=function(){UP[key]=f.name};
 if(c.m==='f')return rkRun(f,function(){mark();return []},function(st){return 'ربطت «'+f.name+'» بـ«'+t+'». الميداني يُقيَّم بالزيارة، والملف صار جاهز لها.'},1);
 return rkRun(f,function(){mark();return [c.code]},function(st){return 'ربطت «'+f.name+'» بـ«'+t+'». '+rkOne(st,c.code)})}
-$('f').onchange=function(){var f=this.files[0];if(!f||busy)return;usr('📎 '+f.name);if(want&&String(want).indexOf('#')>0){var k=String(want);want=null;return slotUp(k,f)}/* RK-API */if(window.RK_LIVE){var rw=want;want=null;return rkFile(f,rw)}var d=dgaps(),x=want?d.filter(function(y){return y.c.code===want})[0]:null;if(!x)x=d[0];want=null;
+$('f').onchange=function(){/* RK-API: الرفع العام = طابور */if(window.RK_LIVE&&!want&&!busy&&!window.rkLock&&this.files.length)return rkBatch([].slice.call(this.files));var f=this.files[0];if(!f||busy)return;usr('📎 '+f.name);if(want&&String(want).indexOf('#')>0){var k=String(want);want=null;return slotUp(k,f)}/* RK-API */if(window.RK_LIVE){var rw=want;want=null;return rkFile(f,rw)}var d=dgaps(),x=want?d.filter(function(y){return y.c.code===want})[0]:null;if(!x)x=d[0];want=null;
 if(!x)return bot(['أقرأ «'+f.name+'»'],'وصلني الملف، وكل الشروط المكتبية عندكم عليها أدلة.');
 var c=x.c,dl=c.m==='d'?c.pts*[0.4,0.2,0.2][x.p.g]:0;
 bot(['أقرأ «'+f.name+'» وأصنّفه','أدوّر على الشروط اللي يغطيها','أتحقق من الاقتباس في الصفحة'],'لقيت في الملف دليل على «'+c.t+'» ('+MN[c.m]+')، ضمن ممارسة «'+x.p.name+'». '+(c.m==='d'?'حسبتها وصارت الدرجة '+sc1(SCORE.earned+dl)+' من 100.':'غطيت الجزء المكتبي، والدرجة ما تتغير لين يتحقق المقيّم ميدانياً.'),null,FU.up).then(function(){c.st='ok';if(c.m==='d'){SCORE.earned+=dl;SCORE.std[x.p.g].earned+=dl}if(c.m!=='f'){KD.counts.deskMet++;KD.counts.std[x.p.g].met++}side()})};

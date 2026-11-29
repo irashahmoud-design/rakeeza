@@ -7,10 +7,8 @@ import logging
 import re
 from functools import lru_cache
 
-import psycopg
-from psycopg.rows import dict_row
-
 from .config import get_settings
+from .db import connect_db
 from .embeddings import BATCH, MAX_CHARS, Embedder, to_pgvector
 from .textnorm import MAX_NORM_CHARS, light, search_text
 
@@ -85,6 +83,6 @@ def get_indexer() -> Indexer:
     s = get_settings()
 
     def connect():
-        return psycopg.connect(s.database_url, row_factory=dict_row, prepare_threshold=None, autocommit=True)
+        return connect_db(s.database_url)
 
     return Indexer(connect, s)

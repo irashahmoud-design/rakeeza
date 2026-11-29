@@ -1,5 +1,6 @@
 """قراءة صفحة (صورة) بـOpenAI وإرجاع نصها."""
 import base64
+import threading
 
 PROMPT = """You are a transcription engine. Transcribe ALL the text visible on this document page, exactly as written, in natural reading order (Arabic is right-to-left).
 
@@ -24,6 +25,7 @@ class Transcriber:
     def __init__(self, settings, client=None):
         self.s = settings
         self._client = client
+        self._local = threading.local()   # الصفحات تنقرأ بعدة خيوط
         self.last_usage = None  # للفحص فقط (python -m scripts.check_openai)
 
     @property
@@ -37,6 +39,10 @@ class Transcriber:
                 max_retries=3,
             )
         return self._client
+
+    def thread_usage(self):
+        """توكنز آخر صفحة قرأها هذا الخيط."""
+        return getattr(self._local, "usage", None)
 
     def transcribe(self, image_jpeg: bytes, page_number: int | None = None) -> str:
         data_url = "data:image/jpeg;base64," + base64.b64encode(image_jpeg).decode()
@@ -60,7 +66,7 @@ class Transcriber:
             kwargs["text"] = {"verbosity": self.s.openai_verbosity}
 
         r = self.client.responses.create(**kwargs)
-        self.last_usage = getattr(r, "usage", None)
+        self.last_usage = self._local.usage = getattr(r, "usage", None)
 
         status = getattr(r, "status", None)
         if status == "failed":

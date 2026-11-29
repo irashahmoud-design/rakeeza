@@ -15,11 +15,11 @@ import pathlib
 import sys
 import time
 
+from app.costs import PRICES, estimate_cost
+
 REPORTS = pathlib.Path(__file__).parent.parent / "reports"
 MAX_CALLS = 400
 MAX_COST = 1.5   # دولار
-# دولار لكل مليون توكن (إدخال، إخراج)
-PRICES = {"gpt-5.4": (2.5, 15.0), "gpt-5.4-mini": (0.75, 4.5), "gpt-4.1": (2.0, 8.0), "gpt-4.1-mini": (0.4, 1.6)}
 ERROR = "error"
 
 
@@ -56,14 +56,6 @@ def recommend(strict: list[dict], balanced: list[dict]) -> bool:
         return x["satisfies"][0] / x["satisfies"][1] if x["satisfies"][1] else 0.0
 
     return full_rejection and not b["leaked"] and rate(b) >= rate(s)
-
-
-def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float | None:
-    """التكلفة التقديرية بالدولار، أو None لو ما نعرف سعر النموذج."""
-    if model not in PRICES:
-        return None
-    i, o = PRICES[model]
-    return (input_tokens * i + output_tokens * o) / 1_000_000
 
 
 def model_cost(m: dict) -> float | None:

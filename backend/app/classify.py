@@ -6,12 +6,12 @@
 import json
 import logging
 import re
+import threading
 from functools import lru_cache
 
-import psycopg
-from psycopg.rows import dict_row
-
 from .config import get_settings
+from .costs import usage_cost
+from .db import connect_db
 from .llm import create_response
 from .reader import _clean
 
@@ -90,6 +90,7 @@ class Classifier:
         self.connect = connect          # دالة ترجع اتصال Postgres جديد
         self.s = settings
         self._client = client
+        self._local = threading.local()
 
     @property
     def client(self):
@@ -143,10 +144,15 @@ class Classifier:
                 return self._set_error(db, file_id, force, "missing_openai_config")
 
             try:
+                self._local.usage = None
                 result = self.classify(build_sample(f["name"], f["kind"], f["page_count"], pages))
             except Exception:
                 log.exception("classify call failed: %s", file_id)
                 return self._set_error(db, file_id, force, "classify_failed")
+            db.execute(
+                "update files set cost_usd = cost_usd + %s where id = %s",
+                (usage_cost(self.s.openai_model, self._local.usage), file_id),
+            )
             self._save(db, file_id, force, result)
 
     # ------------------------------------------------------------ OpenAI
@@ -176,6 +182,7 @@ class Classifier:
             max_output_tokens=600,
             store=False,  # ما نبي OpenAI يحتفظ بنسخة من النص في حسابنا
         )
+        self._local.usage = getattr(r, "usage", None)
         return self._parse(r)
 
     @staticmethod
@@ -236,6 +243,6 @@ def get_classifier() -> Classifier:
     s = get_settings()
 
     def connect():
-        return psycopg.connect(s.database_url, row_factory=dict_row, prepare_threshold=None, autocommit=True)
+        return connect_db(s.database_url)
 
     return Classifier(connect, s)

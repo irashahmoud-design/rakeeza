@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     # --- الخطوة 9: الشاشة ---
     association_name: str = "الجمعية"
 
+    # --- الخطوة 16: حارس التكلفة (دولار) ---
+    file_cost_limit: float = 0.40      # قراءة الملف وتصنيفه وتقييمه
+    batch_cost_limit: float = 1.00     # دفعة الرفع كلها
+
 
 @lru_cache
 def get_settings() -> Settings:

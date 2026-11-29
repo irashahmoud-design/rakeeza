@@ -7,9 +7,9 @@ import logging
 from functools import lru_cache
 
 import psycopg
-from psycopg.rows import dict_row
 
 from .config import get_settings
+from .db import connect_db
 from .embeddings import BATCH, MAX_CHARS, Embedder, to_pgvector
 from .scope import desk_requirements, eligible_categories, source_boost
 from .textnorm import light, query_tokens
@@ -53,6 +53,22 @@ def limit_per_file(ids: list, file_of: dict, k: int, per_file: int = MAX_PER_FIL
         seen[file_of[i]] = seen.get(file_of[i], 0) + 1
         (first if seen[file_of[i]] <= per_file else rest).append(i)
     return (first + rest)[:k]
+
+
+def match_file(fts: list[dict], vec: list[dict], file_id, standard: str, k: int = 8) -> dict:
+    """تطابق ملف مع شرط واحد من قائمتي البحث (مرتبتين). vec ممكن فيها صفحات الملف بعد أول 30 (للتشابه فقط)."""
+    in_vec = [x for x in vec if x["rank"] <= TOP_EACH]
+    rows = {x["page_id"]: x for x in [*fts, *in_vec]}
+    boosts = {i: source_boost(standard, x["primary_category"]) for i, x in rows.items()}
+    fused = rrf_fuse([x["page_id"] for x in fts], [x["page_id"] for x in in_vec], boosts, len(rows))
+    top = limit_per_file([x["page_id"] for x in fused], {i: x["file_id"] for i, x in rows.items()}, k)
+    mine = str(file_id)
+    return {
+        "in_top": any(str(rows[i]["file_id"]) == mine for i in top),
+        "fts_rank": min((x["rank"] for x in fts if str(x["file_id"]) == mine), default=None),
+        "vec_rank": min((x["rank"] for x in in_vec if str(x["file_id"]) == mine), default=None),
+        "similarity": max((x["similarity"] for x in vec if str(x["file_id"]) == mine), default=None),
+    }
 
 
 class Retriever:
@@ -117,6 +133,39 @@ class Retriever:
         chosen = limit_per_file(list(fused), {i: r["file_id"] for i, r in rows.items()}, k)
         return [{**rows[i], **fused[i]} for i in chosen]
 
+    # ------------------------------------------------------------ ملف واحد مع كل الشروط
+    def file_matches(self, db, file_id, reqs: list[dict], k: int = 8) -> dict[str, dict]:
+        """تطابق ملف مع كل شرط، بنفس ترشيح candidates لكن باستعلامين لكل معيار بدل استعلامين لكل شرط.
+        لكل كود: {in_top, fts_rank, vec_rank, similarity}. ما يستدعي OpenAI."""
+        out: dict[str, dict] = {}
+        for standard in sorted({r["standard_code"] for r in reqs}):
+            group = [r for r in reqs if r["standard_code"] == standard]
+            args = {"cats": eligible_categories(standard), "codes": [r["code"] for r in group], "file": file_id,
+                    "queries": [" | ".join(query_tokens(r["query_text"])) for r in group]}
+            fts = db.execute(
+                f"""select * from (
+                      select q.code, p.id as page_id, p.file_id, f.primary_category, null::float8 as similarity,
+                             row_number() over (partition by q.code
+                               order by ts_rank_cd(p.tsv, to_tsquery('simple', q.query)) desc, p.id) as rank
+                      from unnest(%(codes)s::text[], %(queries)s::text[]) as q(code, query),
+                           pages p join files f on f.id = p.file_id
+                      where q.query <> '' and p.tsv @@ to_tsquery('simple', q.query) and {_ELIGIBLE}) x
+                    where rank <= {TOP_EACH} order by code, rank""", args).fetchall()
+            vec = db.execute(
+                f"""select * from (
+                      select r.code, p.id as page_id, p.file_id, f.primary_category,
+                             1 - (p.embedding <=> r.embedding) as similarity,
+                             row_number() over (partition by r.code order by p.embedding <=> r.embedding, p.id) as rank
+                      from requirement_index r, pages p join files f on f.id = p.file_id
+                      where r.code = any(%(codes)s) and r.embedding is not null and p.embedding is not null
+                        and {_ELIGIBLE}) x
+                    where rank <= {TOP_EACH} or file_id = %(file)s order by code, rank""", args).fetchall()
+            for r in group:
+                out[r["code"]] = match_file(
+                    [x for x in fts if x["code"] == r["code"]], [x for x in vec if x["code"] == r["code"]],
+                    file_id, standard, k)
+        return out
+
     def _fts(self, db, req: dict, cats: list[str]) -> list[dict]:
         tokens = query_tokens(req["query_text"])
         if not tokens:
@@ -153,6 +202,6 @@ def get_retriever() -> Retriever:
     s = get_settings()
 
     def connect():
-        return psycopg.connect(s.database_url, row_factory=dict_row, prepare_threshold=None, autocommit=True)
+        return connect_db(s.database_url)
 
     return Retriever(connect, s)
