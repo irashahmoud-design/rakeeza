@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     # --- الخطوة 6: استخراج الأدلة ---
     eval_model: str = ""               # فاضي = نفس openai_model
     eval_workers: int = 4              # كم بند يتقيّم بنفس الوقت
+    judge_model: str = ""              # القاضي. فاضي = eval_model ثم openai_model
 
 
 @lru_cache

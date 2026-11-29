@@ -15,9 +15,10 @@ from psycopg.types.json import Jsonb
 
 from .config import get_settings
 from .evidence import Extractor
+from .judge import get_judge
 from .retrieval import get_retriever
 from .scope import desk_requirements
-from .verify import derive_status, verify_quote
+from .verify import canon, derive_status, verify_quote
 
 log = logging.getLogger("rakeeza.evaluate")
 
@@ -48,6 +49,16 @@ def conditions(standards: list[str] | None = None) -> list[dict]:
     ]
 
 
+def dedupe_pages(pages: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(الصفحات بدون تكرار، المحذوفة). النسخ المكررة من نفس الصفحة نبقي أولها بالترتيب."""
+    seen, kept, removed = set(), [], []
+    for p in pages:
+        key = canon(p["text"])
+        (removed if key in seen else kept).append(p)
+        seen.add(key)
+    return kept, removed
+
+
 def check_evidence(items: list[dict], pages: list[dict]) -> list[dict]:
     """يربط كل دليل بصفحته ويتحقق من اقتباسه. لو مو في صفحته ولقيناه حرفياً في غيرها نصحّح الصفحة."""
     out = []
@@ -64,6 +75,7 @@ def check_evidence(items: list[dict], pages: list[dict]) -> list[dict]:
                         page, level, score, corrected = other, "exact", 100.0, True
                         break
         out.append({
+            "page": page,
             "file_id": page["file_id"] if page else None,
             "page_number": page["page_number"] if page else None,
             "quote": e["quote"],
@@ -77,11 +89,12 @@ def check_evidence(items: list[dict], pages: list[dict]) -> list[dict]:
 
 
 class Evaluator:
-    def __init__(self, connect, settings, retriever, extractor):
+    def __init__(self, connect, settings, retriever, extractor, judge):
         self.connect = connect          # دالة ترجع اتصال Postgres جديد
         self.s = settings
         self.retriever = retriever
         self.extractor = extractor
+        self.judge = judge
 
     # ------------------------------------------------------------ إنشاء تشغيل
     def start(self, standards: list[str] | None = None, limit: int | None = None):
@@ -162,11 +175,12 @@ class Evaluator:
     # ------------------------------------------------------------ بند واحد
     def evaluate_one(self, db, run_id, req: dict) -> None:
         found = self.retriever.candidates(req["code"], k=CANDIDATES)
-        listed = [
-            {"file_id": str(c["file_id"]), "page_number": c["page_number"], "score": round(c["score"], 6)} for c in found
-        ]
+        listed = {
+            c["page_id"]: {"file_id": str(c["file_id"]), "page_number": c["page_number"], "score": round(c["score"], 6)}
+            for c in found
+        }
         if not found:
-            return self._store(db, run_id, req, "not_found", "no_evidence", "no_candidates", listed, [], None)
+            return self._store(db, run_id, req, "not_found", "no_evidence", "no_candidates", [], [], [])
 
         rows = {
             p["page_id"]: p
@@ -179,15 +193,37 @@ class Evaluator:
         }
         pages = [rows[c["page_id"]] for c in found if c["page_id"] in rows]
         if not pages:   # انمسحت الصفحات بين البحث والقراءة (إعادة قراءة الملف)
-            return self._store(db, run_id, req, "not_found", "no_evidence", "no_candidates", listed, [], None)
+            return self._store(db, run_id, req, "not_found", "no_evidence", "no_candidates", list(listed.values()), [], [])
+
+        pages, removed = dedupe_pages(pages)
+        for p in removed:
+            listed[p["page_id"]]["duplicate"] = True   # انحذفت قبل الاستخراج لأنها نسخة مكررة
 
         parsed, usage = self.extractor.extract(req, pages)
         evidence = check_evidence(parsed["evidence"], pages)
+        usages = [usage] + [self._judge_one(req, e) for e in evidence]
         status, note = derive_status(parsed["verdict"], evidence)
-        self._store(db, run_id, req, parsed["verdict"], status, note, listed, evidence, usage)
+        self._store(db, run_id, req, parsed["verdict"], status, note, list(listed.values()), evidence, usages)
+
+    def _judge_one(self, req: dict, e: dict):
+        """يعرض الدليل على القاضي لو كان "يثبت" ومتحقق منه، ويحدد final_kind. يرجّع usage (أو None)."""
+        e.update(judge_decision=None, judge_reason=None, final_kind="mentions")
+        if e["kind"] != "proves" or e["verified"] not in ("exact", "approx"):
+            return None
+        page = e["page"]
+        try:
+            d, usage = self.judge.judge(req, page["file_name"], page["doc_type"], page["text"], e["quote"])
+        except Exception:
+            log.warning("judge failed: %s", req["code"], exc_info=True)
+            e["judge_decision"] = "error"   # تحفّظ: بدون قاضي ما نعتبره يثبت
+            return None
+        e.update(judge_decision=d["decision"], judge_reason=d["reason"])
+        if d["decision"] == "satisfies":
+            e["final_kind"] = "proves"
+        return usage
 
     # ------------------------------------------------------------ التخزين
-    def _store(self, db, run_id, req, verdict, status, note, candidates, evidence, usage) -> None:
+    def _store(self, db, run_id, req, verdict, status, note, candidates, evidence, usages) -> None:
         with db.transaction():
             db.execute(
                 """insert into requirement_results
@@ -199,15 +235,18 @@ class Evaluator:
             for e in evidence:
                 db.execute(
                     """insert into evidence (run_id, requirement_code, file_id, page_number, quote, kind, why,
-                                             verified, match_score, page_corrected)
-                       values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                             verified, match_score, page_corrected, judge_decision, judge_reason,
+                                             final_kind)
+                       values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                     (run_id, req["code"], e["file_id"], e["page_number"], e["quote"], e["kind"], e["why"],
-                     e["verified"], e["match_score"], e["page_corrected"]),
+                     e["verified"], e["match_score"], e["page_corrected"], e["judge_decision"], e["judge_reason"],
+                     e["final_kind"]),
                 )
             db.execute(
                 """update evaluation_runs set items_done = items_done + 1,
                           input_tokens = input_tokens + %s, output_tokens = output_tokens + %s where id = %s""",
-                (getattr(usage, "input_tokens", 0) or 0, getattr(usage, "output_tokens", 0) or 0, run_id),
+                (sum(getattr(u, "input_tokens", 0) or 0 for u in usages),
+                 sum(getattr(u, "output_tokens", 0) or 0 for u in usages), run_id),
             )
 
     def _store_error(self, db, run_id, code, req, error: str) -> None:
@@ -241,4 +280,4 @@ def get_evaluator() -> Evaluator:
     def connect():
         return psycopg.connect(s.database_url, row_factory=dict_row, prepare_threshold=None, autocommit=True)
 
-    return Evaluator(connect, s, get_retriever(), Extractor(s))
+    return Evaluator(connect, s, get_retriever(), Extractor(s), get_judge())

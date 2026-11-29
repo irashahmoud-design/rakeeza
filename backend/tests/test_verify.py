@@ -4,8 +4,8 @@ from app.verify import canon, derive_status, verify_quote
 PAGE = "قرر المجلس الموافقة على الميزانية التقديرية لعام ٢٠٢٥ بمبلغ ١٬٢٥٠٬٠٠٠ ريال وتكليف الإدارة التنفيذية بالمتابعة."
 
 
-def ev(kind="proves", verified="exact"):
-    return {"kind": kind, "verified": verified}
+def ev(kind="proves", verified="exact", **extra):
+    return {"kind": kind, "verified": verified, **extra}
 
 
 # ---------------------------------------------------------------- canon
@@ -39,8 +39,15 @@ def test_exact_with_reversed_lam_alef_in_page():
 
 
 def test_approx():
-    level, score = verify_quote("الموافقه على الميزانيه التقديريه لعام 2025 بمبلع 1250000 ريال", PAGE)
+    level, score = verify_quote("الموافقه على الميزانيه التقديريه لعام 2025 بمبلع 1,250,000 ريال", PAGE)
     assert level == "approx" and 88 <= score < 100
+
+
+def test_approx_needs_all_numbers():
+    quote = "الموافقه على الميزانيه التقديريه لعام 2025 بمبلع {} ريال"
+    level, score = verify_quote(quote.format("1,350,000"), PAGE)
+    assert level == "none" and score >= 88                       # متشابه لكن رقم مختلف
+    assert verify_quote(quote.format("١٬٢٥٠٬٠٠٠"), PAGE)[0] == "approx"   # نفس الأرقام بشكل هندي
 
 
 def test_none():
@@ -67,6 +74,22 @@ def test_found_with_verified_proves():
 def test_found_without_verified_proves_is_partial():
     assert derive_status("found", [ev("mentions")]) == ("partial", None)
     assert derive_status("found", [ev("proves", "none"), ev("mentions", "exact")]) == ("partial", None)
+
+
+def test_final_kind_wins_over_kind():
+    assert derive_status("found", [ev(final_kind="proves")]) == ("evidence_found", None)
+    assert derive_status("found", [ev(final_kind="mentions")]) == ("partial", "downgraded_by_judge")
+    assert derive_status("found", [ev(final_kind="mentions"), ev(final_kind="proves")]) == ("evidence_found", None)
+
+
+def test_downgrade_note_only_when_judge_is_the_reason():
+    assert derive_status("found", [ev("mentions", final_kind="mentions")]) == ("partial", None)
+    assert derive_status("partial", [ev(final_kind="mentions")]) == ("partial", None)
+    assert derive_status("not_found", [ev(final_kind="proves")]) == ("no_evidence", None)
+    # الدليل "يثبت" غير متحقق منه، فالسبب مو القاضي
+    out = derive_status("found", [ev(verified="none", final_kind="mentions"), ev("mentions", final_kind="mentions")])
+    assert out == ("partial", None)
+    assert derive_status("found", [ev(verified="none", final_kind="mentions")]) == ("no_evidence", "quotes_unverified")
 
 
 def test_partial_verdict():

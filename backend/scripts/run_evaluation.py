@@ -3,7 +3,7 @@
 من مجلد backend:
   python -m scripts.run_evaluation [--standard S1|S2|S3] [--limit N] [--resume RUN_ID] [--workers 4]
 
-التقرير الكامل: reports/step6_report.md (المجلد مو داخل git)
+التقرير الكامل: reports/step6b_report.md (المجلد مو داخل git)
 """
 import argparse
 import pathlib
@@ -20,7 +20,9 @@ ap.add_argument("--resume", type=UUID)
 ap.add_argument("--workers", type=int)
 args = ap.parse_args()
 
-REPORT = pathlib.Path(__file__).parent.parent / "reports" / "step6_report.md"
+REPORT = pathlib.Path(__file__).parent.parent / "reports" / "step6b_report.md"
+PREVIOUS_RUN = "e4c6f381-2fda-4464-9f56-e91655320c6f"   # التشغيل قبل القاضي، للمقارنة
+DECISIONS = ("satisfies", "partial", "does_not_satisfy", "error")
 STATUSES = ("evidence_found", "partial", "no_evidence", "error")
 
 evaluator = get_evaluator()
@@ -46,6 +48,11 @@ with evaluator.connect() as db:
         """select e.*, f.name as file_name from evidence e left join files f on f.id = e.file_id
            where e.run_id = %s order by e.id""",
         (run_id,),
+    ).fetchall()
+    # نقارن نفس البنود فقط (لو التشغيل محدود بـ limit)
+    previous = db.execute(
+        "select requirement_code, status from requirement_results where run_id = %s and requirement_code = any(%s)",
+        (PREVIOUS_RUN, [r["requirement_code"] for r in results]),
     ).fetchall()
 
 order = {c: i for i, c in enumerate(run["requirement_codes"])}
@@ -75,16 +82,38 @@ summary += [
     f"- duration: {seconds:.0f} s",
 ]
 
+judged = [e for e in evidence if e["judge_decision"]]
+downgraded = [e for e in judged if e["final_kind"] != "proves"]
+duplicates = sum(bool(c.get("duplicate")) for r in results for c in (r["candidates"] or []))
+summary += [
+    f"- judge: {len(judged)} proves quotes judged, "
+    + ", ".join(f"{sum(e['judge_decision'] == d for e in judged)} {d}" for d in DECISIONS),
+    f"- downgraded by judge: {len(downgraded)}",
+    f"- duplicate candidate pages removed: {duplicates}",
+    "",
+    f"Comparison with run {PREVIOUS_RUN[:8]} ({len(previous)} of the same items):",
+    "",
+    "| status | previous | now |",
+    "|---|---|---|",
+]
+for s in STATUSES[:3]:
+    summary.append(f"| {s} | {sum(p['status'] == s for p in previous)} | {sum(r['status'] == s for r in results)} |")
+
 # ------------------------------------------------------------ التقرير
-lines = ["# Step 6 report", "", f"- run id: {run_id}", f"- model: {run['model']}", "", "## Summary", "", *summary, "",
-         "## Requirements with evidence", "", "| code | status | kind | verified | file | page | quote |",
-         "|---|---|---|---|---|---|---|"]
+lines = ["# Step 6b report", "", f"- run id: {run_id}", f"- model: {run['model']}", "", "## Summary", "", *summary, "",
+         "## Requirements with evidence", "", "| code | status | kind | final_kind | verified | file | page | quote |",
+         "|---|---|---|---|---|---|---|---|"]
 for r in results:
     if r["status"] in ("no_evidence", "error"):
         continue
     for e in (e for e in evidence if e["requirement_code"] == r["requirement_code"]):
-        lines.append(f"| {r['requirement_code']} | {r['status']} | {e['kind']} | {e['verified']} | {cell(e['file_name'])} | "
+        lines.append(f"| {r['requirement_code']} | {r['status']} | {e['kind']} | {cell(e['final_kind'])} | {e['verified']} | {cell(e['file_name'])} | "
                      f"{cell(e['page_number'])} | {cell(e['quote'], 100)} |")
+
+lines += ["", "## Downgraded by judge", "", "| code | decision | quote | judge_reason |", "|---|---|---|---|"]
+downgraded.sort(key=lambda e: order.get(e["requirement_code"], len(order)))
+lines += [f"| {e['requirement_code']} | {e['judge_decision']} | {cell(e['quote'], 100)} | {cell(e['judge_reason'])} |"
+          for e in downgraded]
 
 lines += ["", "## Unverified quotes (top 10 by score)", "", "| code | score | file | page | quote |", "|---|---|---|---|---|"]
 unverified = sorted((e for e in evidence if e["verified"] == "none"), key=lambda e: -(e["match_score"] or 0))

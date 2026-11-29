@@ -33,6 +33,19 @@ class FakeExtractor:
         return out, FakeUsage()
 
 
+class FakeJudge:
+    """يرجّع القرار المحدد، أو يفشل."""
+
+    def __init__(self, decision="satisfies"):
+        self.decision, self.calls = decision, []
+
+    def judge(self, requirement, file_name, doc_type, page_text, quote):
+        self.calls.append((requirement["code"], file_name, quote))
+        if isinstance(self.decision, Exception):
+            raise self.decision
+        return {"decision": self.decision, "reason": "سبب القاضي"}, FakeUsage()
+
+
 class FakeRetriever:
     def __init__(self, page_ids):
         self.page_ids = page_ids
@@ -61,9 +74,10 @@ def page_ids(client, storage, make_reader):
 
 @pytest.fixture
 def make_evaluator(page_ids):
-    def _make(answer=None, pages=None):
+    def _make(answer=None, pages=None, decision="satisfies"):
         settings = get_settings().model_copy(update={"eval_workers": 2})
-        return Evaluator(_connect, settings, FakeRetriever(page_ids if pages is None else pages), FakeExtractor(answer))
+        return Evaluator(_connect, settings, FakeRetriever(page_ids if pages is None else pages), FakeExtractor(answer),
+                         FakeJudge(decision))
 
     return _make
 
@@ -92,7 +106,7 @@ def test_full_run(make_evaluator):
     e.process(run_id)
     r = run_row(run_id)
     assert (r["status"], r["items_done"], r["items_error"]) == ("done", 3, 0) and r["finished_at"]
-    assert (r["input_tokens"], r["output_tokens"]) == (300, 60)
+    assert (r["input_tokens"], r["output_tokens"]) == (600, 120)  # الاستخراج + القاضي
     assert {x["status"] for x in rows("requirement_results", run_id)} == {"evidence_found"}
     ev = rows("evidence", run_id)
     assert len(ev) == 3 and all(x["verified"] == "exact" and not x["page_corrected"] for x in ev)
@@ -114,6 +128,49 @@ def test_unverified_quote_is_stored_but_not_trusted(make_evaluator):
     r = rows("requirement_results", run_id)[0]
     assert (r["status"], r["note"], r["verdict"]) == ("no_evidence", "quotes_unverified", "found")
     assert rows("evidence", run_id)[0]["verified"] == "none"
+
+
+def test_judge_downgrades(make_evaluator):
+    for decision in ("partial", "does_not_satisfy"):
+        e = make_evaluator(lambda code: found(), decision=decision)
+        run_id = e.start(limit=1)
+        e.process(run_id)
+        r, x = rows("requirement_results", run_id)[0], rows("evidence", run_id)[0]
+        assert (r["status"], r["note"], r["verdict"]) == ("partial", "downgraded_by_judge", "found")
+        assert (x["kind"], x["final_kind"], x["judge_decision"]) == ("proves", "mentions", decision)
+        assert x["judge_reason"] == "سبب القاضي"
+
+
+def test_judge_failure_is_conservative(make_evaluator):
+    e = make_evaluator(lambda code: found(), decision=RuntimeError("boom"))
+    run_id = e.start(limit=1)
+    e.process(run_id)
+    x = rows("evidence", run_id)[0]
+    assert (x["judge_decision"], x["final_kind"], x["judge_reason"]) == ("error", "mentions", None)
+    assert rows("requirement_results", run_id)[0]["status"] == "partial"
+    assert (run_row(run_id)["status"], run_row(run_id)["items_error"]) == ("done", 0)
+
+
+def test_judge_is_called_only_for_verified_proves(make_evaluator):
+    for answer in (found(kind="mentions", verdict="partial"), found(quote="نص اخترعه النموذج وليس في أي صفحة")):
+        e = make_evaluator(lambda code: answer)
+        run_id = e.start(limit=1)
+        e.process(run_id)
+        assert e.judge.calls == []
+        x = rows("evidence", run_id)[0]
+        assert x["judge_decision"] is None and x["final_kind"] == "mentions"
+
+
+def test_duplicate_pages_are_removed_before_extraction(client, storage, page_ids, make_evaluator):
+    upload(client, storage, "نسخة.docx", make_docx(TEXT_A))
+    with _connect() as db:
+        copy = db.execute("select p.id from pages p join files f on f.id = p.file_id where f.name = 'نسخة.docx'").fetchone()
+    e = make_evaluator(lambda code: found("P3"), pages=[*page_ids, copy["id"]])
+    run_id = e.start(limit=1)
+    e.process(run_id)
+    r = rows("requirement_results", run_id)[0]
+    assert [bool(c.get("duplicate")) for c in r["candidates"]] == [False, False, True]
+    assert rows("evidence", run_id)[0]["verified"] == "none"  # P3 ما عاد موجود
 
 
 def test_no_candidates_makes_no_call(make_evaluator):
@@ -174,6 +231,8 @@ def test_endpoints(client, make_evaluator):
 
     d = client.get(f"/api/evaluations/{run_id}/results/{codes[0]}").json()
     assert d["evidence"][0]["file_name"] == "أ.docx" and d["evidence"][0]["quote"] == TEXT_A
+    assert d["evidence"][0]["judge_decision"] == "satisfies" and d["evidence"][0]["final_kind"] == "proves"
+    assert d["evidence"][0]["judge_reason"] == "سبب القاضي"
 
     r = client.get(f"/api/evaluations/{run_id}/results/NOPE")
     assert r.status_code == 404 and r.json()["detail"]["code"] == "result_not_found"

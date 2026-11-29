@@ -27,15 +27,24 @@ def verify_quote(quote: str, page_text: str) -> tuple[str, float]:
     # partial_ratio يدوّر الأقصر داخل الأطول. لو الصفحة أقصر من الاقتباس نقارن النصين كاملين،
     # وإلا صفحة فيها كلمتين تطلع مطابقة 100 لاقتباس طويل.
     score = float(fuzz.partial_ratio(q, page) if len(page) >= len(q) else fuzz.ratio(q, page))
-    return ("approx" if score >= APPROX_SCORE else "none"), score
+    if score < APPROX_SCORE:
+        return "none", score
+    # المطابقة التقريبية ما تتجاوز فرق رقم: كل أرقام الاقتباس لازم تكون في الصفحة
+    page_numbers = set(re.findall(r"\d+", light(page_text)))
+    if any(n not in page_numbers for n in re.findall(r"\d+", light(quote))):
+        return "none", score
+    return "approx", score
 
 
 def derive_status(verdict: str, evidence: list[dict]) -> tuple[str, str | None]:
-    """(status، note). نثق فقط بالأدلة اللي تحقق منها بايثون."""
+    """(status، note). نثق فقط بالأدلة اللي تحقق منها بايثون، ونوعها بعد القاضي (final_kind) إن وُجد."""
     verified = [e for e in evidence if e["verified"] in ("exact", "approx")]
     note = "quotes_unverified" if evidence and not verified else None
     if verdict == "not_found" or not verified:
         return "no_evidence", note
-    if verdict == "found" and any(e["kind"] == "proves" for e in verified):
-        return "evidence_found", note
+    if verdict == "found":
+        if any((e.get("final_kind") or e["kind"]) == "proves" for e in verified):
+            return "evidence_found", note
+        if any(e["kind"] == "proves" for e in verified):   # كان يثبت ونزّله القاضي
+            note = "downgraded_by_judge"
     return "partial", note
