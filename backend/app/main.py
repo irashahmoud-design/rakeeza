@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import get_settings
+from .evaluations import router as evaluations_router
 from .files import router as files_router
 from .requirements import router as requirements_router
 
@@ -16,6 +17,7 @@ app.add_middleware(
 
 app.include_router(files_router)
 app.include_router(requirements_router)
+app.include_router(evaluations_router)
 
 
 @app.get("/api/health")

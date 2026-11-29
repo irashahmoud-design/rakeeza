@@ -25,6 +25,7 @@ def _item(r: dict) -> dict:
         "indicator_name": r["indicator_name"],
         "how_to_verify": r["how_to_verify"],
         "expected_evidence": r["expected_evidence"],
+        "satisfied_when": r["satisfied_when"],
         "query_text": "\n".join(p for p in parts if p),
     }
 

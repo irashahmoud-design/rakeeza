@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     # --- الخطوة 5: البحث ---
     embedding_model: str = "text-embedding-3-small"   # طول المتجه 1536
 
+    # --- الخطوة 6: استخراج الأدلة ---
+    eval_model: str = ""               # فاضي = نفس openai_model
+    eval_workers: int = 4              # كم بند يتقيّم بنفس الوقت
+
 
 @lru_cache
 def get_settings() -> Settings:
