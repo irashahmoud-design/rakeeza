@@ -34,7 +34,7 @@ def make(text, status="completed", seen=None, **overrides):
 
     client = OpenAI(api_key="k", base_url="http://mock/v1", max_retries=0,
                     http_client=httpx.Client(transport=httpx.MockTransport(handler)))
-    base = {"openai_reasoning_effort": "", "openai_model": "main-model", "eval_model": ""}
+    base = {"openai_reasoning_effort": "", "openai_model": "main-model", "eval_model": "", "eval_temperature": 0.0}
     return Extractor(get_settings().model_copy(update={**base, **overrides}), client=client)
 
 
@@ -57,7 +57,7 @@ def test_request_shape():
     content = body["input"][0]["content"]
     assert content[0]["text"] == PROMPT and "=== P1 | file: محضر.pdf" in content[1]["text"]
     assert all(c["type"] == "input_text" for c in content)
-    assert "reasoning" not in body
+    assert "reasoning" not in body and body["temperature"] == 0.0
 
 
 def test_eval_model_and_reasoning():

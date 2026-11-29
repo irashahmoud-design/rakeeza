@@ -70,14 +70,18 @@ DOCS = {
 }
 
 
+def page_text(name: str) -> str:
+    """نص الملف كما يقرأه النظام (الأسطر غير الفاضية، وأولها تنبيه أنه تجريبي)."""
+    return "\n".join(x for x in [HEADER, *DOCS[name].splitlines()] if x.strip())
+
+
 def main(folder: str) -> None:
     out = pathlib.Path(folder)
     out.mkdir(parents=True, exist_ok=True)
-    for name, text in DOCS.items():
+    for name in DOCS:
         d = Document()
-        for line in [HEADER, *text.splitlines()]:
-            if line.strip():
-                d.add_paragraph(line)
+        for line in page_text(name).splitlines():
+            d.add_paragraph(line)
         d.save(out / name)
         print(out / name)
 

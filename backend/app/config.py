@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     eval_model: str = ""               # فاضي = نفس openai_model
     eval_workers: int = 4              # كم بند يتقيّم بنفس الوقت
     judge_model: str = ""              # القاضي. فاضي = eval_model ثم openai_model
+    judge_reasoning_effort: str = ""   # للقاضي فقط (مثلاً low مع نماذج التفكير)
+    eval_temperature: float = 0.0      # الاستخراج والتصنيف (ما ينرسل لنماذج التفكير)
+    judge_temperature: float = 0.0
 
     # --- الخطوة 9: الشاشة ---
     association_name: str = "الجمعية"

@@ -24,7 +24,7 @@ log = logging.getLogger("rakeeza.evaluate")
 
 CANDIDATES = 8
 MAX_EVIDENCE = 3
-MAX_QUOTE_CHARS = 300
+MAX_QUOTE_CHARS = 600
 
 _SECRETS = [
     (re.compile(r"sk-[\w*.-]+"), "***"),
