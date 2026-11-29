@@ -2,8 +2,9 @@
 
 من مجلد backend:
   python -m scripts.run_evaluation [--standard S1|S2|S3] [--limit N] [--resume RUN_ID] [--workers 4]
+  python -m scripts.run_evaluation --codes S1-P01-C1,S1-P02-C1      بنود محددة (يتجاهل --standard و--limit)
 
-التقرير الكامل: reports/step6b_report.md (المجلد مو داخل git)
+التقرير: reports/step6b_report.md، ومع --codes: reports/codes_report.md (المجلد مو داخل git)
 """
 import argparse
 import pathlib
@@ -18,15 +19,20 @@ ap.add_argument("--standard", choices=["S1", "S2", "S3"])
 ap.add_argument("--limit", type=int)
 ap.add_argument("--resume", type=UUID)
 ap.add_argument("--workers", type=int)
+ap.add_argument("--codes", help="أكواد بنود مفصولة بفواصل")
 args = ap.parse_args()
 
-REPORT = pathlib.Path(__file__).parent.parent / "reports" / "step6b_report.md"
+REPORT = pathlib.Path(__file__).parent.parent / "reports" / ("codes_report.md" if args.codes else "step6b_report.md")
 PREVIOUS_RUN = "e4c6f381-2fda-4464-9f56-e91655320c6f"   # التشغيل قبل القاضي، للمقارنة
 DECISIONS = ("satisfies", "partial", "does_not_satisfy", "error")
 STATUSES = ("evidence_found", "partial", "no_evidence", "error")
 
 evaluator = get_evaluator()
-run_id = args.resume or evaluator.start([args.standard] if args.standard else None, args.limit)
+codes = [c.strip() for c in (args.codes or "").split(",") if c.strip()]
+try:
+    run_id = args.resume or evaluator.start([args.standard] if args.standard else None, args.limit, codes or None)
+except KeyError as e:
+    sys.exit(f"unknown codes: {e.args[0]}")
 print("run:", run_id, flush=True)
 
 

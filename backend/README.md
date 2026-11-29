@@ -121,6 +121,7 @@ scripts (ما تحتاج سيرفر):
 
 scripts (ما يحتاج سيرفر):
 `python -m scripts.run_evaluation [--standard S1|S2|S3] [--limit N] [--resume RUN_ID] [--workers 4]`
+أو بنود محددة فقط: `--codes S1-P01-C1,S1-P02-C1` (يتجاهل `--standard` و`--limit`، وتقريره `reports/codes_report.md`).
 ويكتب التقرير في `reports/step6b_report.md` (مو داخل git).
 
 إعدادات اختيارية: `EVAL_MODEL` (فاضي = نفس `OPENAI_MODEL`) و`EVAL_WORKERS` (4).
@@ -135,6 +136,8 @@ scripts (ما يحتاج سيرفر):
 و`judge_reason` و`final_kind` (النوع بعد القاضي). وتظهر في `GET /api/evaluations/{id}/results/{code}`.
 
 الصفحات المكررة (نسخ نفس الملف) تنحذف قبل الاستخراج، وتتعلّم في `candidates` بـ `"duplicate": true`.
+
+لاختبار القاضي على أدلة صحيحة وضعيفة: `python -m scripts.make_test_docs <مجلد>` ينشئ 3 ملفات `TEST_` تجريبية للرفع.
 
 إعداد اختياري: `JUDGE_MODEL` (فاضي = `EVAL_MODEL` ثم `OPENAI_MODEL`). القاضي له تكلفة إضافية لكل دليل `proves`.
 

@@ -97,8 +97,16 @@ class Evaluator:
         self.judge = judge
 
     # ------------------------------------------------------------ إنشاء تشغيل
-    def start(self, standards: list[str] | None = None, limit: int | None = None):
-        codes = [r["code"] for r in conditions(standards)][:limit]
+    def start(self, standards: list[str] | None = None, limit: int | None = None, codes: list[str] | None = None):
+        """codes (لو انعطت) تشغّل هذي البنود بس، وتتجاهل standards وlimit. يرفع KeyError لكود غير معروف."""
+        if codes:
+            standards = None
+            unknown = set(codes) - {r["code"] for r in conditions()}
+            if unknown:
+                raise KeyError(", ".join(sorted(unknown)))
+            codes = list(dict.fromkeys(codes))
+        else:
+            codes = [r["code"] for r in conditions(standards)][:limit]
         with self.connect() as db:
             return db.execute(
                 """insert into evaluation_runs (model, standards, requirement_codes, items_total)
