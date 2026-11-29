@@ -509,7 +509,7 @@ function rkCut(t,n){t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n
 function rkRow(c,ok){return '<div class="r"><span>'+rkEsc(c.text)+'<br><span class="mu sm">'+ISO(rkEsc(c.code))+(c.page?' · ص'+c.page:'')+(ok?'<br>«'+rkEsc(rkCut(c.quote,120))+'»':'<br>الناقص: '+rkEsc(c.proved_by_other?'ثبت من ملف ثاني، وهذا الملف يذكره فقط.':c.reason||'الملف يذكره فقط وما يثبته.'))+'</span></span><span class="tag '+(ok?'t-ok':'t-wn')+'">'+rkEsc(c.status_label)+'</span></div>'}
 function rkCard(F,note){var by=function(s){return F.conditions.filter(function(c){return c.status===s})},ok=by('evidence_found'),pa=by('partial');
 return '<div class="rkf" data-file="'+rkEsc(F.file_id)+'"><b>'+ISO(rkEsc(F.name))+'</b> <span class="tag">'+rkEsc(F.type_label)+'</span> <span class="mu sm">'+F.page_count+' صفحة</span>'+
-(F.duplicate?'<div class="src">هذا الملف مرفوع من قبل</div>':'')+(note?'<div class="src">'+rkEsc(note)+'</div>':'')+
+(F.duplicate?'<div class="src">هذا الملف مرفوع من قبل</div>':'')+/* RK-API: ملاحظة النسخة المطابقة */(F.note?'<div class="src">'+rkEsc(F.note)+'</div>':'')+(note?'<div class="src">'+rkEsc(note)+'</div>':'')+
 '<br><b>أثبت الملف ✅</b>'+(ok.length?ok.map(function(c){return rkRow(c,1)}).join(''):'<div class="src">ما أثبت أي شرط جديد.</div>')+
 (pa.length?'<br><b>جزئي 🟡</b>'+pa.map(function(c){return rkRow(c,0)}).join(''):'')+
 '<div class="src">فحصت وما لقيت دليل: '+F.counts.no_evidence+' شرط'+(F.errors?' · تعذّر فحص '+F.errors:'')+'</div>'+

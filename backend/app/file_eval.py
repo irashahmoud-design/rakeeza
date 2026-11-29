@@ -20,6 +20,8 @@ MAX_CONDITIONS = 30
 TOP_RANK = 3
 MIN_SIMILARITY = 0.42
 TYPE_LABEL = {"governance": "حوكمة", "financial": "مالي"}
+TWIN_NOTE = "(النسخة المطابقة مرفوعة قبل)"
+MIN_TWIN_CHARS = 30   # أقل من كذا ما نقارن النص (الملفات شبه الفاضية تتشابه)
 STATUS_LABEL = {"evidence_found": "مثبت", "partial": "مذكور فقط", "no_evidence": "لا يوجد دليل"}
 
 
@@ -88,10 +90,35 @@ def current_score(db) -> float:
     return compute_scores(current_statuses(db))["score"]["earned"]
 
 
+def find_twins(db, file_id) -> list[dict]:
+    """الملفات المقروءة اللي محتواها نفس هذا الملف: نفس البصمة، أو نفس نص كل الصفحات بعد التطبيع (norm_text).
+    لكل واحد: {id, content_hash, earlier: مرفوع قبل هذا الملف}."""
+    return db.execute(
+        """with fp as (
+             select file_id, md5(string_agg(norm_text, chr(10) order by page_number)) as fingerprint,
+                    sum(length(norm_text)) as chars
+             from pages group by file_id having bool_and(norm_text is not null))
+           select f.id, f.content_hash, f.created_at < me.created_at as earlier
+           from files me join files f on f.id <> me.id
+           left join fp on fp.file_id = f.id left join fp mine on mine.file_id = me.id
+           where me.id = %(id)s and f.status in ('read', 'classified')
+             and (f.content_hash = me.content_hash
+                  or (mine.chars >= %(min)s and fp.fingerprint = mine.fingerprint))
+           order by f.created_at""",
+        {"id": file_id, "min": MIN_TWIN_CHARS},
+    ).fetchall()
+
+
 def earlier_copy(db, content_hash: str | None, file_id=None):
-    """أقدم ملف مقروء بنفس المحتوى (غير هذا الملف، وأقدم منه)، أو None."""
-    if not content_hash:
-        return None
+    """أقدم ملف مقروء بنفس المحتوى (غير هذا الملف، وأقدم منه)، أو None.
+    الملف القديم بلا بصمة نقارن نصه المقروء (يحتاج file_id، يعني بعد القراءة)."""
+    found = _same_hash(db, content_hash, file_id) if content_hash else None
+    if found or file_id is None:
+        return found
+    return next((t["id"] for t in find_twins(db, file_id) if t["earlier"] and t["content_hash"] is None), None)
+
+
+def _same_hash(db, content_hash: str, file_id=None):
     r = db.execute(
         """select id from files
            where content_hash = %(h)s and status in ('read', 'classified')
@@ -144,6 +171,7 @@ def get_file_evaluator() -> FileEvaluator:
 def build_findings(db, file: dict) -> dict:
     """نتيجة ملف واحد: شروط آخر تشغيل خاص به، ومعها أي شرط له فيه دليل متحقق منه في آخر نتائج الشروط."""
     texts = {c["code"]: c for c in conditions()}
+    twins = find_twins(db, file["id"])
     run = db.execute(
         """select id, status, score_before, score_after, cost_usd, stopped_reason, items_total, items_done, items_error
            from evaluation_runs where file_id = %s order by started_at desc limit 1""",
@@ -160,8 +188,8 @@ def build_findings(db, file: dict) -> dict:
         )}
     evidence = db.execute(
         """select run_id, requirement_code, page_number, quote, kind, final_kind, verified, judge_reason
-           from evidence where file_id = %s and verified in ('exact', 'approx') order by id""",
-        (file["id"],),
+           from evidence where file_id = any(%s) and verified in ('exact', 'approx') order by id""",
+        ([file["id"], *(t["id"] for t in twins)],),   # النسخة المطابقة أدلتها أدلة هذا الملف (والاقتباس ينفحص في صفحته هو)
     ).fetchall()
     pages = {
         p["page_number"]: p["text"]
@@ -199,6 +227,7 @@ def build_findings(db, file: dict) -> dict:
         "type_label": TYPE_LABEL.get(file["primary_category"], "غير مصنف"),
         "page_count": file["page_count"] or len(pages),
         "duplicate": earlier_copy(db, file["content_hash"], file["id"]) is not None,
+        "note": TWIN_NOTE if any(t["earlier"] for t in twins) else None,
         "state": state,
         "stopped": stopped,
         "message": STOP_MESSAGE if stopped else None,
