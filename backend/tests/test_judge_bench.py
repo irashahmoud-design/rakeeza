@@ -1,6 +1,6 @@
 from app.evaluate import MAX_QUOTE_CHARS
 from app.verify import verify_quote
-from scripts.judge_bench import is_correct, summarize
+from scripts.judge_bench import MAX_COST, PRICES, estimate_cost, is_correct, model_cost, summarize, total_cost
 from scripts.judge_cases import get_cases
 
 
@@ -51,6 +51,16 @@ def test_instability_and_flips():
     s = summarize([row("satisfies", ["satisfies"] * 5), row("not_satisfies", ["partial", "does_not_satisfy"]),
                    row("either", ["satisfies", "partial"]), row("not_satisfies", ["error", "partial"])])
     assert s["unstable"] == 3 and s["flips"] == 1 and s["errors"] == 1
+
+
+def test_cost_estimate():
+    assert PRICES == {"gpt-5.4": (2.5, 15.0), "gpt-5.4-mini": (0.75, 4.5), "gpt-4.1": (2.0, 8.0), "gpt-4.1-mini": (0.4, 1.6)}
+    assert MAX_COST == 1.5
+    assert estimate_cost("gpt-4.1", 1_000_000, 500_000) == 6.0
+    assert estimate_cost("gpt-5.5", 10, 10) is None          # ما له سعر، فما يشتغل
+    data = {"a": {"model": "gpt-4.1-mini", "rows": [row("either", [], input_tokens=1_000_000, output_tokens=0)]},
+            "b": {"model": "gpt-5.5", "rows": [row("either", [])]}}
+    assert model_cost(data["a"]) == 0.4 and model_cost(data["b"]) is None and total_cost(data) == 0.4
 
 
 def test_empty():
