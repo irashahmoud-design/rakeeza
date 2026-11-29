@@ -17,8 +17,9 @@ def sha(text):
 
 
 def test_strict_prompts_did_not_change():
-    assert sha(judge.STRICT_PROMPT) == "d1676a40d714faf27b9503378b593667726017f7b9edf99a60d8bddbaf10c63c"
-    assert sha(evidence.STRICT_PROMPT) == "15336ed2b5cf1fc7a9ba2d5cd701c786f4c74bf08dc44dc90d69e9cc869427ac"
+    # آخر تغيير مقصود: الخطوة 14 (تعريف السنة الجديدة ومتى تُفحص الفترة)
+    assert sha(judge.STRICT_PROMPT) == "359409aa5cf76cc37c1aeb192f6c4926bbb3e191ea594ecbb091683897c06bdf"
+    assert sha(evidence.STRICT_PROMPT) == "b580ef0dfd01030ec3bd5906ebf96802994ea8579da7b0faa9bd3414fbe348a9"
     assert judge.PROMPT is judge.STRICT_PROMPT and evidence.PROMPT is evidence.STRICT_PROMPT
 
 
@@ -47,6 +48,13 @@ def test_balanced_is_lenient_on_wording_only():
     assert "Do not invent a part" in j and "explicitly names" in j
     assert "choose \"proves\": a second reviewer checks it" in e
     assert "If the requirement names no period, do not check any period" in j and "Only if the requirement explicitly names a period" in e
+
+
+def test_new_year_and_period_rule_in_all_prompts():
+    for prompt in (judge.STRICT_PROMPT, judge.BALANCED_PROMPT, evidence.STRICT_PROMPT, evidence.BALANCED_PROMPT):
+        assert prompt.count("The new fiscal year is the year after the current fiscal year (today's year + 1).") == 1
+        assert "Apply a period check only when the requirement itself names a period" in prompt
+        assert "when the requirement names no period, a document from any recent year is acceptable." in prompt
 
 
 def test_hard_limits_stay_in_both_levels():

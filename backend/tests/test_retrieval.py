@@ -2,7 +2,7 @@ import pytest
 
 from app.main import app
 from app.indexer import get_indexer
-from app.retrieval import get_retriever, rrf_fuse
+from app.retrieval import MAX_PER_FILE, get_retriever, limit_per_file, rrf_fuse
 from app.scope import desk_requirements
 
 from .conftest import test_connect as _connect
@@ -41,6 +41,25 @@ def test_rrf_limits_ties_and_empty():
     assert len(rrf_fuse(list(range(20)), [], {}, 8)) == 8
     assert [x["page_id"] for x in rrf_fuse([5], [9], {}, 8)] == [5, 9]  # متساويين: حسب أول ظهور
     assert rrf_fuse([], [], {}, 8) == []
+
+
+def test_limit_per_file_keeps_order_and_makes_room():
+    files = {1: "a", 2: "a", 3: "a", 4: "b", 5: "a", 6: "c"}
+    assert MAX_PER_FILE == 2
+    assert limit_per_file([1, 2, 3, 4, 5, 6], files, 4) == [1, 2, 4, 6]   # 3 و5 (ملف a) يتنازلون عن المقعد
+
+
+def test_limit_per_file_fills_from_the_rest():
+    files = {1: "a", 2: "a", 3: "a", 4: "b", 5: "a"}
+    assert limit_per_file([1, 2, 3, 4, 5], files, 5) == [1, 2, 4, 3, 5]   # ما كفت، نكمّل بنفس الترتيب
+    assert limit_per_file([1, 2, 3], {1: "a", 2: "a", 3: "a"}, 8) == [1, 2, 3]
+    assert limit_per_file([], {}, 8) == []
+
+
+def test_limit_per_file_never_exceeds_k_or_moves_first():
+    files = {i: i % 3 for i in range(30)}
+    out = limit_per_file(list(range(30)), files, 8)
+    assert len(out) == 8 and out[0] == 0 and len(set(out)) == 8
 
 
 def test_unknown_requirement_raises_before_db(make_retriever):

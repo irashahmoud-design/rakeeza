@@ -92,6 +92,22 @@ def test_downgrade_note_only_when_judge_is_the_reason():
     assert derive_status("found", [ev(verified="none", final_kind="mentions")]) == ("no_evidence", "quotes_unverified")
 
 
+def test_judge_overrides_extractor_partial():
+    note = "extractor_partial_overridden_by_judge"
+    assert derive_status("partial", [ev(final_kind="proves")]) == ("evidence_found", note)
+    assert derive_status("partial", [ev("mentions", final_kind="mentions"), ev(verified="approx", final_kind="proves")]) == \
+        ("evidence_found", note)
+
+
+def test_override_needs_verified_evidence_accepted_by_judge():
+    assert derive_status("partial", [ev(final_kind="mentions")]) == ("partial", None)          # القاضي خفّضه
+    assert derive_status("partial", [ev("mentions", final_kind="mentions")]) == ("partial", None)
+    assert derive_status("partial", [ev()]) == ("partial", None)                                # ما انعرض على القاضي
+    assert derive_status("partial", [ev(verified="none", final_kind="proves")]) == ("no_evidence", "quotes_unverified")
+    assert derive_status("not_found", [ev(final_kind="proves")]) == ("no_evidence", None)
+    assert derive_status("found", [ev(final_kind="proves")]) == ("evidence_found", None)        # بدون علامة
+
+
 def test_partial_verdict():
     assert derive_status("partial", [ev("proves")]) == ("partial", None)
     assert derive_status("partial", [ev("mentions", "approx")]) == ("partial", None)
