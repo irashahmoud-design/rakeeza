@@ -29,7 +29,7 @@ def make(text, status="completed", seen=None, **overrides):
 
     client = OpenAI(api_key="k", base_url="http://mock/v1", max_retries=0,
                     http_client=httpx.Client(transport=httpx.MockTransport(handler)))
-    base = {"openai_reasoning_effort": "", "openai_model": "main-model", "eval_model": "", "judge_model": "",
+    base = {"eval_strictness": "strict", "openai_reasoning_effort": "", "openai_model": "main-model", "eval_model": "", "judge_model": "",
             "judge_reasoning_effort": "", "judge_temperature": 0.0}
     return Judge(get_settings().model_copy(update={**base, **overrides}), client=client)
 

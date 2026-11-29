@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -34,6 +35,8 @@ class Settings(BaseSettings):
     eval_model: str = ""               # فاضي = نفس openai_model
     eval_workers: int = 4              # كم بند يتقيّم بنفس الوقت
     judge_model: str = ""              # القاضي. فاضي = eval_model ثم openai_model
+    # صرامة الاستخراج والقاضي: strict أو balanced (اختلاف الصياغة ما يرفض دليل صحيح)
+    eval_strictness: Literal["strict", "balanced"] = "strict"
     judge_reasoning_effort: str = ""   # للقاضي فقط (مثلاً low مع نماذج التفكير)
     eval_temperature: float = 0.0      # الاستخراج والتصنيف (ما ينرسل لنماذج التفكير)
     judge_temperature: float = 0.0
