@@ -1,0 +1,36 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """كل الإعدادات تجي من متغيرات البيئة (أو ملف .env محلياً)."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str            # رابط Postgres من سوبابيس
+    supabase_url: str            # https://<project>.supabase.co
+    supabase_service_key: str    # المفتاح السري، للسيرفر فقط ولا يروح للمتصفح
+    storage_bucket: str = "association-files"
+    max_upload_mb: int = 50
+    cors_origins: str = "http://localhost:3000"   # أكثر من واحد؟ افصلي بينهم بفاصلة
+
+    # --- الخطوة 2: قراءة الملفات بـOpenAI ---
+    openai_api_key: str = ""
+    openai_model: str = ""             # لازم تحددينه. فحصه: python -m scripts.check_openai
+    openai_detail: str = "high"        # دقة قراءة الصورة (low / high / auto / original إذا النموذج يدعمها)
+    openai_reasoning_effort: str = ""  # اتركيه فاضي إلا إذا النموذج يدعم التفكير (مثلاً low)
+    openai_verbosity: str = ""         # اتركيه فاضي (يُستخدم فقط مع بعض النماذج الحديثة)
+    openai_max_output_tokens: int = 8000
+    openai_timeout_seconds: int = 120
+    max_pages: int = 150               # أكثر من كذا نرفض الملف عشان ما تغلى الفاتورة
+    read_concurrency: int = 4          # كم صفحة تنقرأ بنفس الوقت
+    render_dpi: int = 150              # دقة تحويل صفحة الـPDF لصورة
+
+    # --- الخطوة 5: البحث ---
+    embedding_model: str = "text-embedding-3-small"   # طول المتجه 1536
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
