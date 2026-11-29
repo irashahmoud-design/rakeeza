@@ -43,7 +43,7 @@ class FakeJudge:
         self.calls.append((requirement["code"], file_name, quote))
         if isinstance(self.decision, Exception):
             raise self.decision
-        return {"decision": self.decision, "reason": "سبب القاضي"}, FakeUsage()
+        return {"decision": self.decision, "reason": "سبب القاضي", "parts": [{"part": "جزء", "covered": True}]}, FakeUsage()
 
 
 class FakeRetriever:
@@ -238,6 +238,7 @@ def test_endpoints(client, make_evaluator):
     assert d["evidence"][0]["file_name"] == "أ.docx" and d["evidence"][0]["quote"] == TEXT_A
     assert d["evidence"][0]["judge_decision"] == "satisfies" and d["evidence"][0]["final_kind"] == "proves"
     assert d["evidence"][0]["judge_reason"] == "سبب القاضي"
+    assert d["evidence"][0]["judge_parts"] == [{"part": "جزء", "covered": True}]
 
     r = client.get(f"/api/evaluations/{run_id}/results/NOPE")
     assert r.status_code == 404 and r.json()["detail"]["code"] == "result_not_found"

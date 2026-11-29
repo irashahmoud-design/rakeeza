@@ -75,6 +75,12 @@ def test_input_lists_requirement_and_pages():
     assert "P9" not in text
 
 
+def test_input_has_today():
+    from datetime import date
+
+    assert f"today (Gregorian): {date.today().isoformat()}" in build_input(REQ, [page(1)])
+
+
 def test_input_truncates_pages_and_marks_assessment():
     text = build_input(REQ, [page(1, "ن" * 4000, doc_type=None)])
     assert "ن" * 3500 in text and "ن" * 3501 not in text and "type: -" in text

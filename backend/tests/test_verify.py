@@ -135,6 +135,12 @@ def test_check_evidence_unknown_reference():
         assert e["verified"] == "none" and e["file_id"] is None and e["page_corrected"] is False
 
 
+def test_check_evidence_cuts_long_quotes():
+    text = " ".join(f"كلمة{i}" for i in range(200))
+    e = check_evidence([item("P1", text)], [{"file_id": "f", "page_number": 1, "text": text[:320]}])[0]
+    assert e["quote"] == text[:300] and e["verified"] == "exact"
+
+
 def test_check_evidence_keeps_unverified_and_first_three():
     out = check_evidence([item("P1", "اقتباس غير موجود في أي صفحة أبداً")] * 5, PAGES)
     assert len(out) == 3 and all(e["verified"] == "none" and e["file_id"] == "f1" for e in out)

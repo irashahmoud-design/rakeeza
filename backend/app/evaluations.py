@@ -6,6 +6,8 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from .config import get_settings
+from .dashboard import build_dashboard, latest_done_run
 from .db import get_db
 from .evaluate import get_evaluator
 
@@ -51,6 +53,11 @@ class ResultOut(BaseModel):
     evidence_count: int
 
 
+class JudgePart(BaseModel):
+    part: str
+    covered: bool
+
+
 class EvidenceOut(BaseModel):
     file_id: UUID | None
     file_name: str | None
@@ -63,6 +70,7 @@ class EvidenceOut(BaseModel):
     page_corrected: bool
     judge_decision: str | None
     judge_reason: str | None
+    judge_parts: list[JudgePart] | None
     final_kind: str | None
 
 
@@ -111,6 +119,22 @@ def latest_evaluation(db=Depends(get_db)):
     return _run(db, "order by started_at desc limit 1", ())
 
 
+@router.get("/latest/dashboard")
+def latest_dashboard(db=Depends(get_db)):
+    """بيانات الشاشة لآخر تشغيل انتهى."""
+    run_id = latest_done_run(db)
+    if not run_id:
+        raise _err(404, "no_completed_evaluation", "ما فيه تقييم مكتمل بعد.")
+    return build_dashboard(db, run_id, get_settings().association_name)
+
+
+@router.get("/{run_id}/dashboard")
+def get_dashboard(run_id: UUID, db=Depends(get_db)):
+    if not db.execute("select 1 from evaluation_runs where id = %s", (run_id,)).fetchone():
+        raise _err(404, "evaluation_not_found", "التقييم غير موجود.")
+    return build_dashboard(db, run_id, get_settings().association_name)
+
+
 @router.get("/{run_id}", response_model=RunOut)
 def get_evaluation(run_id: UUID, db=Depends(get_db)):
     return _run(db, "where id = %s", (run_id,))
@@ -143,7 +167,7 @@ def get_result(run_id: UUID, code: str, db=Depends(get_db)):
         raise _err(404, "result_not_found", "ما فيه نتيجة لهذا البند في هذا التقييم.")
     evidence = db.execute(
         """select e.file_id, f.name as file_name, e.page_number, e.quote, e.kind, e.why, e.verified, e.match_score,
-                  e.page_corrected, e.judge_decision, e.judge_reason, e.final_kind
+                  e.page_corrected, e.judge_decision, e.judge_reason, e.judge_parts, e.final_kind
            from evidence e left join files f on f.id = e.file_id
            where e.run_id = %s and e.requirement_code = %s order by e.id""",
         (run_id, code),
