@@ -97,6 +97,11 @@ def test_start_selects_conditions(make_evaluator):
     assert run_row(e.start())["items_total"] == 148
     r = run_row(e.start(["S2"], 3))
     assert r["items_total"] == 3 and r["requirement_codes"] == [c["code"] for c in conditions(["S2"])][:3]
+    codes = [conditions()[5]["code"], conditions()[2]["code"]]
+    r2 = run_row(e.start(["S2"], 1, codes))   # codes تتجاهل المعيار والحد
+    assert r2["requirement_codes"] == codes and r2["standards"] is None
+    with pytest.raises(KeyError):
+        e.start(codes=["NOPE"])
     assert r["standards"] == "S2" and r["model"] == "fake-model" and r["status"] == "running"
 
 
