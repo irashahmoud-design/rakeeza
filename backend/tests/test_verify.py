@@ -137,8 +137,8 @@ def test_check_evidence_unknown_reference():
 
 def test_check_evidence_cuts_long_quotes():
     text = " ".join(f"كلمة{i}" for i in range(200))
-    e = check_evidence([item("P1", text)], [{"file_id": "f", "page_number": 1, "text": text[:320]}])[0]
-    assert e["quote"] == text[:300] and e["verified"] == "exact"
+    e = check_evidence([item("P1", text)], [{"file_id": "f", "page_number": 1, "text": text[:620]}])[0]
+    assert e["quote"] == text[:600] and e["verified"] == "exact"
 
 
 def test_check_evidence_keeps_unverified_and_first_three():

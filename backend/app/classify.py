@@ -12,6 +12,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from .config import get_settings
+from .llm import create_response
 from .reader import _clean
 
 log = logging.getLogger("rakeeza.classify")
@@ -150,8 +151,11 @@ class Classifier:
 
     # ------------------------------------------------------------ OpenAI
     def classify(self, sample: str) -> dict:
-        kwargs = dict(
+        r = create_response(
+            self.client,
             model=self.s.openai_model,
+            temperature=self.s.eval_temperature,
+            reasoning_effort=self.s.openai_reasoning_effort,
             input=[
                 {
                     "role": "user",
@@ -172,9 +176,7 @@ class Classifier:
             max_output_tokens=600,
             store=False,  # ما نبي OpenAI يحتفظ بنسخة من النص في حسابنا
         )
-        if self.s.openai_reasoning_effort:
-            kwargs["reasoning"] = {"effort": self.s.openai_reasoning_effort}
-        return self._parse(self.client.responses.create(**kwargs))
+        return self._parse(r)
 
     @staticmethod
     def _parse(r) -> dict:

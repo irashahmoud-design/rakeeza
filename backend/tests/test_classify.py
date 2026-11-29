@@ -121,7 +121,7 @@ def test_sample_has_max_length():
 # ---------------------------------------------------------------- طلب OpenAI
 def test_openai_request_shape(make_classifier):
     fake = FakeOpenAI()
-    c = make_classifier(fake.client, openai_model="my-model")
+    c = make_classifier(fake.client, openai_model="my-model", eval_temperature=0.0)
     out = c.classify(build_sample("تقرير سنوي.pdf", "pdf", 1, [page(1, TEXT)]))
     assert out["primary"] == "governance" and out["secondary"] is None and out["needs_review"] is False
 
@@ -135,7 +135,7 @@ def test_openai_request_shape(make_classifier):
     content = body["input"][0]["content"]
     assert content[0]["text"] == PROMPT and "تقرير سنوي.pdf" in content[1]["text"]
     assert all(x["type"] == "input_text" for x in content)  # بدون صور
-    assert "reasoning" not in body
+    assert "reasoning" not in body and body["temperature"] == 0.0
 
     c = make_classifier(fake.client, openai_reasoning_effort="low")
     c.classify("نص")
