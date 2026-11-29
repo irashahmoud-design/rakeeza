@@ -61,6 +61,9 @@ class EvidenceOut(BaseModel):
     verified: str
     match_score: float | None
     page_corrected: bool
+    judge_decision: str | None
+    judge_reason: str | None
+    final_kind: str | None
 
 
 class ResultDetail(ResultOut):
@@ -140,7 +143,7 @@ def get_result(run_id: UUID, code: str, db=Depends(get_db)):
         raise _err(404, "result_not_found", "ما فيه نتيجة لهذا البند في هذا التقييم.")
     evidence = db.execute(
         """select e.file_id, f.name as file_name, e.page_number, e.quote, e.kind, e.why, e.verified, e.match_score,
-                  e.page_corrected
+                  e.page_corrected, e.judge_decision, e.judge_reason, e.final_kind
            from evidence e left join files f on f.id = e.file_id
            where e.run_id = %s and e.requirement_code = %s order by e.id""",
         (run_id, code),
