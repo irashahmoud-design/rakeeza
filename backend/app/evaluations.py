@@ -7,11 +7,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from .config import get_settings
-from .dashboard import build_dashboard, latest_done_run
+from .dashboard import build_current, build_dashboard, latest_done_run
 from .db import get_db
 from .evaluate import get_evaluator
 
 router = APIRouter(prefix="/api/evaluations", tags=["evaluations"])
+dashboard_router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
 Standard = Literal["S1", "S2", "S3"]
 Status = Literal["evidence_found", "partial", "no_evidence", "error"]
@@ -20,6 +21,8 @@ Status = Literal["evidence_found", "partial", "no_evidence", "error"]
 class EvaluationRequest(BaseModel):
     standards: list[Standard] | None = None
     limit: int | None = Field(default=None, ge=1)
+    # بنود محددة (تتجاهل standards وlimit). قائمة فاضية ممنوعة عشان ما تتحول لتشغيل كامل بالغلط
+    codes: list[str] | None = Field(default=None, min_length=1, max_length=148)
 
 
 class EvaluationStarted(BaseModel):
@@ -101,6 +104,12 @@ def _run(db, where: str, params: tuple):
     return {**run, "counts": {r["status"]: r["n"] for r in rows}}
 
 
+@dashboard_router.get("/current")
+def current_dashboard(db=Depends(get_db)):
+    """بيانات الشاشة الحية: آخر نتيجة لكل شرط عبر كل التشغيلات."""
+    return build_current(db, get_settings().association_name)
+
+
 @router.post("", response_model=EvaluationStarted, status_code=202)
 def start_evaluation(
     background: BackgroundTasks,
@@ -109,7 +118,10 @@ def start_evaluation(
 ):
     """يبدأ تقييم بالخلفية، والرد يرجع للشاشة فوراً."""
     req = req or EvaluationRequest()
-    run_id = evaluator.start(req.standards, req.limit)
+    try:
+        run_id = evaluator.start(req.standards, req.limit, req.codes)
+    except KeyError as e:
+        raise _err(422, "unknown_codes", f"أكواد غير معروفة أو ميدانية: {e.args[0]}")
     background.add_task(evaluator.process, run_id)
     return {"id": run_id}
 
