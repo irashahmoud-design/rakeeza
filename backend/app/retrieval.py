@@ -18,6 +18,7 @@ log = logging.getLogger("rakeeza.retrieval")
 
 TOP_EACH = 30     # كم صفحة نأخذ من كل بحث
 RRF_K = 60
+MAX_PER_FILE = 2   # ملف كبير ما ياخذ أغلب المرشحين ويطرد صفحة الدليل من ملف ثاني
 SNIPPET_CHARS = 400
 
 # أعمدة مشتركة، وشرط الملفات المؤهلة للمعيار
@@ -42,6 +43,16 @@ def rrf_fuse(fts_ids: list, vec_ids: list, boosts: dict, k: int) -> list[dict]:
         })
     out.sort(key=lambda x: -x["score"])   # الترتيب ثابت: المتساوين يبقون حسب أول ظهور
     return out[:k]
+
+
+def limit_per_file(ids: list, file_of: dict, k: int, per_file: int = MAX_PER_FILE) -> list:
+    """أعلى k مع حد صفحات لكل ملف. لو ما كفت نكمّل من الباقي بنفس الترتيب."""
+    seen: dict = {}
+    first, rest = [], []
+    for i in ids:
+        seen[file_of[i]] = seen.get(file_of[i], 0) + 1
+        (first if seen[file_of[i]] <= per_file else rest).append(i)
+    return (first + rest)[:k]
 
 
 class Retriever:
@@ -99,8 +110,12 @@ class Retriever:
 
         rows = {r["page_id"]: r for r in [*fts, *vec]}
         boosts = {i: source_boost(standard, r["primary_category"]) for i, r in rows.items()}
-        fused = rrf_fuse([r["page_id"] for r in fts], [r["page_id"] for r in vec], boosts, k)
-        return [{**rows[x["page_id"]], **x} for x in fused]
+        fused = {
+            x["page_id"]: x
+            for x in rrf_fuse([r["page_id"] for r in fts], [r["page_id"] for r in vec], boosts, len(rows))
+        }
+        chosen = limit_per_file(list(fused), {i: r["file_id"] for i, r in rows.items()}, k)
+        return [{**rows[i], **fused[i]} for i in chosen]
 
     def _fts(self, db, req: dict, cats: list[str]) -> list[dict]:
         tokens = query_tokens(req["query_text"])

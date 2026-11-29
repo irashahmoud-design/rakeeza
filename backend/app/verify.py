@@ -92,4 +92,7 @@ def derive_status(verdict: str, evidence: list[dict]) -> tuple[str, str | None]:
             return "evidence_found", note
         if any(e["kind"] == "proves" for e in verified):   # كان يثبت ونزّله القاضي
             note = "downgraded_by_judge"
+    elif verdict == "partial" and any(e.get("final_kind") == "proves" for e in verified):
+        # القاضي قبل دليلاً متحققاً منه (final_kind=proves ما يصير إلا بـsatisfies)، فحكمه أدق من الحكم العام للمستخرج
+        return "evidence_found", "extractor_partial_overridden_by_judge"
     return "partial", note
