@@ -6,13 +6,13 @@ reader.process(file_id) هو كل المنطق. هو لا يعرف مين شغّ
 يقدر يكمل من حيث وقف: لو فشلت صفحتين من 40، إعادة التشغيل تقرأ الصفحتين بس.
 """
 import concurrent.futures as cf
+import hashlib
 import logging
 from functools import lru_cache
 
-import psycopg
-from psycopg.rows import dict_row
-
 from .config import get_settings
+from .costs import budget_left, usage_cost
+from .db import connect_db
 from .extract import (
     ExtractError,
     docx_text,
@@ -64,6 +64,9 @@ class Reader:
             except Exception:
                 log.exception("download failed: %s", file_id)
                 return self._set_failed(db, file_id, "download_failed")
+
+            # بصمة المحتوى لكشف الملف المكرر (من الملف الفعلي، مو من كلام المتصفح)
+            db.execute("update files set content_hash = %s where id = %s", (hashlib.sha256(data).hexdigest(), file_id))
 
             try:
                 kind = row["kind"]
@@ -130,7 +133,9 @@ class Reader:
         workers = max(1, self.s.read_concurrency)
         with cf.ThreadPoolExecutor(max_workers=workers) as pool:
             for i in range(0, len(todo), workers * 2):
-                futures = {}
+                if budget_left(db, file_id, self.s.file_cost_limit, self.s.batch_cost_limit)[0] <= 0:
+                    raise ExtractError("cost_limit")
+                futures, cost = {}, 0.0
                 for p in todo[i : i + workers * 2]:
                     try:
                         image = render(p)  # الرسم بالخيط الرئيسي، لأن مكتبة PDF ما تتحمل الخيوط
@@ -138,17 +143,26 @@ class Reader:
                         log.warning("render failed: page %s", p, exc_info=True)
                         failed.append(p)
                         continue
-                    futures[pool.submit(self.transcriber.transcribe, image, p)] = p
+                    futures[pool.submit(self._transcribe_page, image, p)] = p
                 for fut in cf.as_completed(futures):
                     p = futures[fut]
                     try:
-                        text = fut.result()
+                        text, page_cost = fut.result()
                     except Exception:
                         log.warning("transcribe failed: page %s", p, exc_info=True)
                         failed.append(p)
                         continue
+                    cost += page_cost
                     self._save_page(db, file_id, p, text, None, "openai")
+                if cost:
+                    db.execute("update files set cost_usd = cost_usd + %s where id = %s", (cost, file_id))
         return sorted(failed)
+
+    def _transcribe_page(self, image, page_number) -> tuple[str, float]:
+        """(نص الصفحة، تكلفتها). تنقرأ التكلفة من نفس الخيط اللي قرأ الصفحة."""
+        text = self.transcriber.transcribe(image, page_number)
+        usage = getattr(self.transcriber, "thread_usage", lambda: None)()
+        return text, usage_cost(self.s.openai_model, usage)
 
     def _missing_pages(self, db, file_id, total: int) -> list[int]:
         done = {r["page_number"] for r in db.execute("select page_number from pages where file_id = %s", (file_id,))}
@@ -183,6 +197,6 @@ def get_reader() -> Reader:
     s = get_settings()
 
     def connect():
-        return psycopg.connect(s.database_url, row_factory=dict_row, prepare_threshold=None, autocommit=True)
+        return connect_db(s.database_url)
 
     return Reader(connect, get_storage(), Transcriber(s), s)

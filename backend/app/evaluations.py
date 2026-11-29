@@ -42,6 +42,8 @@ class RunOut(BaseModel):
     started_at: datetime
     finished_at: datetime | None
     error: str | None
+    cost_usd: float
+    stopped_reason: str | None
     counts: dict[str, int]      # عدد النتائج لكل status
 
 
@@ -83,7 +85,7 @@ class ResultDetail(ResultOut):
 
 
 RUN_COLS = """id, status, model, standards, items_total, items_done, items_error, input_tokens, output_tokens,
-              started_at, finished_at, error"""
+              started_at, finished_at, error, cost_usd, stopped_reason"""
 
 RESULT_COLS = """r.requirement_code as code, r.standard_code, r.assessment, r.field_too, r.verdict, r.status, r.note, r.error,
                  (select count(*)::int from evidence e

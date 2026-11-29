@@ -9,11 +9,11 @@ import re
 import threading
 from functools import lru_cache
 
-import psycopg
-from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from .config import get_settings
+from .costs import usage_cost
+from .db import connect_db
 from .evidence import Extractor
 from .judge import get_judge
 from .retrieval import get_retriever
@@ -99,7 +99,8 @@ class Evaluator:
         self.judge = judge
 
     # ------------------------------------------------------------ إنشاء تشغيل
-    def start(self, standards: list[str] | None = None, limit: int | None = None, codes: list[str] | None = None):
+    def start(self, standards: list[str] | None = None, limit: int | None = None, codes: list[str] | None = None,
+              file_id=None, score_before: float | None = None):
         """codes (لو انعطت) تشغّل هذي البنود بس، وتتجاهل standards وlimit. يرفع KeyError لكود غير معروف."""
         if codes:
             standards = None
@@ -111,20 +112,22 @@ class Evaluator:
             codes = [r["code"] for r in conditions(standards)][:limit]
         with self.connect() as db:
             return db.execute(
-                """insert into evaluation_runs (model, standards, requirement_codes, items_total)
-                   values (%s, %s, %s, %s) returning id""",
-                (self.extractor.model, ",".join(standards) if standards else None, Jsonb(codes), len(codes)),
+                """insert into evaluation_runs (model, standards, requirement_codes, items_total, file_id, score_before)
+                   values (%s, %s, %s, %s, %s, %s) returning id""",
+                (self.extractor.model, ",".join(standards) if standards else None, Jsonb(codes), len(codes), file_id,
+                 score_before),
             ).fetchone()["id"]
 
     # ------------------------------------------------------------ التشغيل
-    def process(self, run_id, workers: int | None = None, on_progress=None) -> None:
+    def process(self, run_id, workers: int | None = None, on_progress=None, guard=None) -> None:
+        """guard (CostGuard): لو وصل حد التكلفة ما نبدأ شروط جديدة، ونرجّع اللي خلص."""
         try:
-            self._process(run_id, workers or self.s.eval_workers, on_progress)
+            self._process(run_id, workers or self.s.eval_workers, on_progress, guard)
         except Exception as e:
             log.exception("evaluation failed: %s", run_id)
             self._finish_failed(run_id, _safe_error(e))
 
-    def _process(self, run_id, workers: int, on_progress) -> None:
+    def _process(self, run_id, workers: int, on_progress, guard=None) -> None:
         with self.connect() as db:
             run = db.execute("select requirement_codes from evaluation_runs where id = %s", (run_id,)).fetchone()
             if not run:
@@ -135,7 +138,7 @@ class Evaluator:
                 for r in db.execute("select requirement_code from requirement_results where run_id = %s", (run_id,))
             }
             db.execute(
-                """update evaluation_runs set status = 'running', error = null, finished_at = null,
+                """update evaluation_runs set status = 'running', error = null, finished_at = null, stopped_reason = null,
                           items_done = %s, items_error = 0 where id = %s""",
                 (len(done), run_id),
             )
@@ -155,11 +158,17 @@ class Evaluator:
             return con
 
         def work(code):
+            if guard and not guard.start_item():
+                return   # حد التكلفة: الشرط يبقى بدون نتيجة
+            costs = []
             try:
-                self.evaluate_one(worker_db(), run_id, by_code[code])
+                self.evaluate_one(worker_db(), run_id, by_code[code], costs, guard)
             except Exception as e:
                 log.warning("evaluation item failed: %s", code, exc_info=True)
-                self._store_error(worker_db(), run_id, code, by_code.get(code), _safe_error(e))
+                self._store_error(worker_db(), run_id, code, by_code.get(code), _safe_error(e), sum(costs))
+            finally:
+                if guard:
+                    guard.end_item(sum(costs))
 
         failed_to_store = 0
         try:
@@ -180,10 +189,21 @@ class Evaluator:
         if failed_to_store:
             return self._finish_failed(run_id, f"{failed_to_store} items without result (resume the run)")
         with self.connect() as db:
-            db.execute("update evaluation_runs set status = 'done', finished_at = now() where id = %s", (run_id,))
+            db.execute(
+                "update evaluation_runs set status = 'done', finished_at = now(), stopped_reason = %s where id = %s",
+                ("cost_limit" if guard and guard.stopped else None, run_id),
+            )
 
     # ------------------------------------------------------------ بند واحد
-    def evaluate_one(self, db, run_id, req: dict) -> None:
+    def evaluate_one(self, db, run_id, req: dict, costs: list | None = None, guard=None) -> None:
+        """costs: قائمة نضيف لها تكلفة كل استدعاء أول ما يخلص (حتى لو فشل الباقي)."""
+        costs = [] if costs is None else costs
+
+        def spend(model, usage):
+            costs.append(usage_cost(model, usage))
+            if guard:
+                guard.add(costs[-1])
+
         found = self.retriever.candidates(req["code"], k=CANDIDATES)
         listed = {
             c["page_id"]: {"file_id": str(c["file_id"]), "page_number": c["page_number"], "score": round(c["score"], 6)}
@@ -210,10 +230,14 @@ class Evaluator:
             listed[p["page_id"]]["duplicate"] = True   # انحذفت قبل الاستخراج لأنها نسخة مكررة
 
         parsed, usage = self.extractor.extract(req, pages)
+        spend(self.extractor.model, usage)
         evidence = check_evidence(parsed["evidence"], pages)
-        usages = [usage] + [self._judge_one(req, e) for e in evidence]
+        usages = [usage]
+        for e in evidence:
+            usages.append(self._judge_one(req, e))
+            spend(getattr(self.judge, "model", ""), usages[-1])
         status, note = derive_status(parsed["verdict"], evidence)
-        self._store(db, run_id, req, parsed["verdict"], status, note, list(listed.values()), evidence, usages)
+        self._store(db, run_id, req, parsed["verdict"], status, note, list(listed.values()), evidence, usages, sum(costs))
 
     def _judge_one(self, req: dict, e: dict):
         """يعرض الدليل على القاضي لو كان "يثبت" ومتحقق منه، ويحدد final_kind. يرجّع usage (أو None)."""
@@ -233,7 +257,7 @@ class Evaluator:
         return usage
 
     # ------------------------------------------------------------ التخزين
-    def _store(self, db, run_id, req, verdict, status, note, candidates, evidence, usages) -> None:
+    def _store(self, db, run_id, req, verdict, status, note, candidates, evidence, usages, cost=0.0) -> None:
         with db.transaction():
             db.execute(
                 """insert into requirement_results
@@ -254,12 +278,13 @@ class Evaluator:
                 )
             db.execute(
                 """update evaluation_runs set items_done = items_done + 1,
-                          input_tokens = input_tokens + %s, output_tokens = output_tokens + %s where id = %s""",
+                          input_tokens = input_tokens + %s, output_tokens = output_tokens + %s,
+                          cost_usd = cost_usd + %s where id = %s""",
                 (sum(getattr(u, "input_tokens", 0) or 0 for u in usages),
-                 sum(getattr(u, "output_tokens", 0) or 0 for u in usages), run_id),
+                 sum(getattr(u, "output_tokens", 0) or 0 for u in usages), cost, run_id),
             )
 
-    def _store_error(self, db, run_id, code, req, error: str) -> None:
+    def _store_error(self, db, run_id, code, req, error: str, cost: float = 0.0) -> None:
         req = req or {}
         with db.transaction():
             inserted = db.execute(
@@ -270,7 +295,10 @@ class Evaluator:
                 (run_id, code, req.get("standard_code"), req.get("assessment"), req.get("field_too"), error),
             ).fetchone()
             if inserted:
-                db.execute("update evaluation_runs set items_error = items_error + 1 where id = %s", (run_id,))
+                db.execute(
+                    "update evaluation_runs set items_error = items_error + 1, cost_usd = cost_usd + %s where id = %s",
+                    (cost, run_id),
+                )
 
     def _finish_failed(self, run_id, error: str) -> None:
         try:
@@ -288,6 +316,6 @@ def get_evaluator() -> Evaluator:
     s = get_settings()
 
     def connect():
-        return psycopg.connect(s.database_url, row_factory=dict_row, prepare_threshold=None, autocommit=True)
+        return connect_db(s.database_url)
 
     return Evaluator(connect, s, get_retriever(), Extractor(s), get_judge())

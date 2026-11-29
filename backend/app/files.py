@@ -17,7 +17,9 @@ from pydantic import BaseModel, Field, model_validator
 
 from .classify import get_classifier
 from .config import get_settings
+from .costs import STOP_MESSAGE, batch_spent
 from .db import get_db
+from .file_eval import build_findings, earlier_copy, get_file_evaluator
 from .indexer import get_indexer
 from .reader import get_reader
 from .storage import get_storage
@@ -38,6 +40,9 @@ ALLOWED = {
 class UploadRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     size: int = Field(gt=0)
+    # الرفع العام يرسلهم: بصمة المحتوى (لكشف المكرر قبل الرفع)، ودفعة الرفع (لحد التكلفة)
+    sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
+    batch_id: UUID | None = None
 
 
 class FileOut(BaseModel):
@@ -97,7 +102,46 @@ class UploadInfo(BaseModel):
 
 class UploadResponse(BaseModel):
     file: FileOut
-    upload: UploadInfo
+    upload: UploadInfo | None   # فاضي لو الملف مكرر (ما يحتاج رفع)
+    duplicate: bool = False
+
+
+class EvaluateOut(BaseModel):
+    status: Literal["started", "no_match", "duplicate", "unclassified", "cost_stopped"]
+    message: str | None = None
+    run_id: UUID | None = None
+    codes: list[str] = []
+    duplicate_of: UUID | None = None
+    scope: Literal["file", "batch"] | None = None   # أي حد تكلفة وصلنا
+
+
+class FindingCondition(BaseModel):
+    code: str
+    text: str
+    standard_code: str
+    status: Literal["evidence_found", "partial", "no_evidence"]
+    status_label: str
+    page: int | None
+    quote: str | None
+    reason: str
+    proved_by_other: bool
+
+
+class FindingsOut(BaseModel):
+    file_id: UUID
+    name: str
+    type: str | None
+    type_label: str
+    page_count: int
+    duplicate: bool
+    state: str
+    stopped: bool
+    message: str | None
+    errors: int
+    counts: dict[str, int]
+    conditions: list[FindingCondition]
+    score: dict[str, float]
+    cost_usd: float
 
 
 COLS = """files.id, files.name, files.kind, files.mime_type, files.size_bytes, files.status,
@@ -138,6 +182,12 @@ def create_upload_url(req: UploadRequest, db=Depends(get_db), storage=Depends(ge
     if req.size > max_bytes:
         raise _err(413, "too_large", f"حجم الملف أكبر من {get_settings().max_upload_mb} ميجا.")
 
+    original = earlier_copy(db, req.sha256)
+    if original:   # نفس المحتوى مرفوع من قبل: ما نرفعه ولا نصرف شي
+        return {"file": _get(db, original), "upload": None, "duplicate": True}
+    if req.batch_id and batch_spent(db, req.batch_id) >= get_settings().batch_cost_limit:
+        raise _err(409, "cost_limit", STOP_MESSAGE)
+
     kind, mime = ALLOWED[ext]
     file_id = uuid4()
     # مسار التخزين إنجليزي بالكامل، لأن سوبابيس ممكن يرفض أسماء الملفات العربية.
@@ -145,9 +195,9 @@ def create_upload_url(req: UploadRequest, db=Depends(get_db), storage=Depends(ge
     path = f"{file_id}.{ext}"
 
     db.execute(
-        """insert into files (id, name, storage_path, kind, mime_type, size_bytes)
-           values (%s, %s, %s, %s, %s, %s)""",
-        (file_id, name, path, kind, mime, req.size),
+        """insert into files (id, name, storage_path, kind, mime_type, size_bytes, batch_id)
+           values (%s, %s, %s, %s, %s, %s, %s)""",
+        (file_id, name, path, kind, mime, req.size, req.batch_id),
     )
     up = storage.signed_upload(path)
     return {"file": _get(db, file_id), "upload": {"path": path, **up}}
@@ -241,6 +291,49 @@ def classify_file(
 
     classifier.process(file_id, force=force)
     return _get(db, file_id)
+
+
+@router.post("/{file_id}/evaluate", response_model=EvaluateOut, status_code=202)
+def evaluate_file(
+    file_id: UUID,
+    background: BackgroundTasks,
+    db=Depends(get_db),
+    evaluator=Depends(get_file_evaluator),
+):
+    """يقيّم الشروط الناقصة المرتبطة بهذا الملف فقط (بالخلفية). لو ما فيه شروط مرتبطة ما يستدعي OpenAI."""
+    row = db.execute("select * from files where id = %s", (file_id,)).fetchone()
+    if not row:
+        raise _err(404, "not_found", "الملف غير موجود.")
+    if row["status"] != "classified":
+        raise _err(409, "not_read", "الملف ما تصنّف بعد.")
+    running = db.execute(
+        """select id, requirement_codes from evaluation_runs
+           where file_id = %s and status = 'running' and started_at > now() - interval '15 minutes'
+           order by started_at desc limit 1""",
+        (file_id,),
+    ).fetchone()
+    if running:   # ما نشغّل نفس الملف مرتين
+        return {"status": "started", "run_id": running["id"], "codes": running["requirement_codes"]}
+
+    plan = evaluator.plan(db, row)
+    if plan["status"] == "started":
+        run_id = evaluator.start(db, file_id, plan["codes"])
+        background.add_task(evaluator.run, run_id, plan["left"])
+        return {"status": "started", "run_id": run_id, "codes": plan["codes"], "scope": plan["scope"]}
+    messages = {"no_match": "ما ارتبط هذا الملف بأي شرط", "duplicate": "هذا الملف مرفوع من قبل",
+                "unclassified": "الملف غير مصنف، فما نقيس عليه أي شرط لين يُراجع تصنيفه", "cost_stopped": STOP_MESSAGE}
+    return {"status": plan["status"], "message": messages[plan["status"]], "duplicate_of": plan.get("duplicate_of"),
+            "scope": plan.get("scope")}
+
+
+@router.get("/{file_id}/findings", response_model=FindingsOut)
+def file_findings(file_id: UUID, duplicate: bool = False, db=Depends(get_db)):
+    """وش أثبت هذا الملف. duplicate=true: جاية من رفع مكرر، فنرجّع نتيجته السابقة بعلامتها."""
+    row = db.execute("select * from files where id = %s", (file_id,)).fetchone()
+    if not row:
+        raise _err(404, "not_found", "الملف غير موجود.")
+    out = build_findings(db, row)
+    return {**out, "duplicate": out["duplicate"] or duplicate}
 
 
 @router.post("/{file_id}/index", response_model=IndexOut)
