@@ -1,6 +1,16 @@
 from app.evaluate import MAX_QUOTE_CHARS
 from app.verify import verify_quote
-from scripts.judge_bench import MAX_COST, PRICES, estimate_cost, is_correct, model_cost, summarize, total_cost
+from scripts.judge_bench import (
+    MAX_COST,
+    PRICES,
+    by_expected,
+    estimate_cost,
+    is_correct,
+    model_cost,
+    recommend,
+    summarize,
+    total_cost,
+)
 from scripts.judge_cases import get_cases
 
 
@@ -12,7 +22,7 @@ def row(expected, decisions, **over):
 # ---------------------------------------------------------------- الحالات
 def test_case_quotes_are_in_their_pages():
     cases = get_cases()
-    assert len(cases) == 9 and len({c["id"] for c in cases}) == 9
+    assert len(cases) == 15 and len({c["id"] for c in cases}) == 15
     for c in cases:
         assert c["quote"] in c["page_text"], c["id"]
         assert verify_quote(c["quote"], c["page_text"]) == ("exact", 100)
@@ -29,10 +39,36 @@ def test_case_quotes_fit_their_scenario():
     assert "1445/03/15هـ" in cases["c"]["quote"] and "إقرار الميزانية" in cases["d"]["quote"]
     assert "العادية" in cases["f"]["quote"] and "غير العادية" not in cases["f"]["quote"]
     assert "وكُلّف الأمين العام بإعدادها" in cases["g"]["quote"] and cases["h"]["quote"] == "حضر الاجتماع المشرف المالي"
-    assert [c["expected"] for c in cases.values()] == ["satisfies"] * 3 + ["either"] + ["not_satisfies"] * 5
+    assert [c["expected"] for c in cases.values()] == ["satisfies"] * 3 + ["either"] + ["not_satisfies"] * 5 + ["satisfies"] * 6
+
+
+def test_new_cases_use_different_wording():
+    cases = {c["id"]: c for c in get_cases()}
+    for i, quote_word, condition_word in (("i", "التأمت", "اجتمعت"), ("j", "الموازنة", "الميزانية"), ("k", "مدقق", "مراجع"),
+                                          ("l", "استعرضت", "ناقشت"), ("m", "تضارب", "لتعارض"), ("n", "التبليغ", "للإبلاغ")):
+        c = cases[i]
+        assert quote_word in c["quote"] and condition_word in c["requirement"]["text"] and condition_word not in c["quote"]
+    assert "2026/03/15" in cases["i"]["quote"]
 
 
 # ---------------------------------------------------------------- الحساب
+def test_by_expected_and_leaks():
+    rows = [row("satisfies", ["satisfies", "partial"], case="a"), row("not_satisfies", ["partial", "satisfies"], case="d"),
+            row("not_satisfies", ["error", "partial"], case="e"), row("either", ["satisfies"], case="c")]
+    out = by_expected(rows)
+    assert out["satisfies"] == [1, 2] and out["not_satisfies"] == [2, 4]
+    assert [r["case"] for r in out["leaked"]] == ["d"] and [r["case"] for r in out["failed"]] == ["a", "e"]
+
+
+def test_recommend_rule():
+    good = [row("satisfies", ["satisfies"] * 3), row("not_satisfies", ["partial"] * 3)]
+    weak = [row("satisfies", ["satisfies", "partial", "partial"]), row("not_satisfies", ["partial"] * 3)]
+    leak = [row("satisfies", ["satisfies"] * 3), row("not_satisfies", ["partial", "partial", "satisfies"])]
+    error = [row("satisfies", ["satisfies"] * 3), row("not_satisfies", ["partial", "partial", "error"])]
+    assert recommend(weak, good) and recommend(good, good)
+    assert not recommend(good, weak) and not recommend(weak, leak) and not recommend(weak, error)
+
+
 def test_is_correct():
     assert is_correct("satisfies", "satisfies") and not is_correct("partial", "satisfies")
     assert is_correct("partial", "not_satisfies") and is_correct("does_not_satisfy", "not_satisfies")

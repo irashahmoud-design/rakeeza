@@ -9,8 +9,11 @@ from .make_test_docs import page_text
 BYLAW = "TEST_لائحة_أساسية.docx"
 ASSEMBLY = "TEST_محضر_جمعية_عمومية.docx"
 WEAK = "TEST_محضر_ضعيف.docx"
+ASSEMBLY_2026 = "TEST_محضر_جمعية_2026.docx"
+BOARD_2026 = "TEST_محضر_مجلس_2026.docx"
 
-DOC_TYPES = {BYLAW: "اللائحة الأساسية للجمعية", ASSEMBLY: "محضر اجتماع جمعية عمومية", WEAK: "محضر اجتماع مجلس الإدارة"}
+DOC_TYPES = {BYLAW: "اللائحة الأساسية للجمعية", ASSEMBLY: "محضر اجتماع جمعية عمومية", WEAK: "محضر اجتماع مجلس الإدارة",
+             ASSEMBLY_2026: "محضر اجتماع جمعية عمومية", BOARD_2026: "محضر اجتماع مجلس الإدارة"}
 
 
 def _section(file: str, start: str, end: str) -> str:
@@ -35,6 +38,13 @@ _CASES = [
     ("f", "S1-P07-C1", ASSEMBLY, _line(ASSEMBLY, "عُقد اجتماع الجمعية"), "not_satisfies"),
     ("g", "S3-P07-C1", WEAK, _line(WEAK, "نوقش موضوع"), "not_satisfies"),
     ("h", "S1-P16-C7", WEAK, _line(WEAK, "حضر الاجتماع"), "not_satisfies"),
+    # دليل صحيح بصياغة مختلفة عن نص الشرط (الخطوة 13)
+    ("i", "S1-P08-C1", ASSEMBLY_2026, _line(ASSEMBLY_2026, "التأمت"), "satisfies"),          # التأمت/اجتمعت، وتاريخ داخل 2026
+    ("j", "S1-P08-C3", ASSEMBLY_2026, _line(ASSEMBLY_2026, "أقرّت"), "satisfies"),           # موازنة/ميزانية
+    ("k", "S1-P08-C2", ASSEMBLY_2026, _line(ASSEMBLY_2026, "تدارست"), "satisfies"),          # مدقق/مراجع، تدارست/درست
+    ("l", "S1-P08-C4", ASSEMBLY_2026, _line(ASSEMBLY_2026, "استعرضت"), "satisfies"),        # جوهر الشرط بدون تكرار كلماته
+    ("m", "S1-P11-C1", BOARD_2026, _line(BOARD_2026, "صادق مجلس"), "satisfies"),            # صادق/اعتمد، تضارب/تعارض
+    ("n", "S1-P11-C2", BOARD_2026, _line(BOARD_2026, "أقرّ مجلس"), "satisfies"),             # التبليغ عن التجاوزات/الإبلاغ عن المخالفات
 ]
 
 

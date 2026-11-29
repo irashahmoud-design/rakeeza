@@ -34,7 +34,7 @@ def make(text, status="completed", seen=None, **overrides):
 
     client = OpenAI(api_key="k", base_url="http://mock/v1", max_retries=0,
                     http_client=httpx.Client(transport=httpx.MockTransport(handler)))
-    base = {"openai_reasoning_effort": "", "openai_model": "main-model", "eval_model": "", "eval_temperature": 0.0}
+    base = {"eval_strictness": "strict", "openai_reasoning_effort": "", "openai_model": "main-model", "eval_model": "", "eval_temperature": 0.0}
     return Extractor(get_settings().model_copy(update={**base, **overrides}), client=client)
 
 

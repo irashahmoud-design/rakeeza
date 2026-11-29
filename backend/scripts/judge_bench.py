@@ -5,6 +5,7 @@
   JUDGE_REASONING_EFFORT=low python -m scripts.judge_bench --models gpt-5.4 --repeats 3 --append
 
 --append يضيف على نتائج سابقة (reports/judge_bench.json) وما يعيد نموذج خلص. التقرير: reports/judge_bench.md
+--strictness strict,balanced: يقارن مستويات الصرامة (نتائجه في reports/judge_strictness.json و.md).
 حارس التكلفة: بعد كل نموذج نحسب تكلفته، ونوقف لو تجاوز المجموع MAX_COST. والنموذج اللي ما له سعر هنا ما يشتغل.
 """
 import argparse
@@ -28,6 +29,33 @@ def is_correct(decision: str, expected: str) -> bool:
     if decision == ERROR:
         return False
     return (decision == "satisfies") == (expected == "satisfies")
+
+
+def by_expected(rows: list[dict]) -> dict:
+    """نجاح حالات satisfies، ورفض حالات not_satisfies، والحالات اللي غلطت مع قراراتها وأسبابها."""
+    out = {"satisfies": [0, 0], "not_satisfies": [0, 0], "leaked": [], "failed": []}
+    for r in rows:
+        if r["expected"] == "either":
+            continue
+        ok = [is_correct(d, r["expected"]) for d in r["decisions"]]
+        out[r["expected"]][0] += sum(ok)
+        out[r["expected"]][1] += len(ok)
+        if not all(ok):
+            # خطأ الاستدعاء في حالة رفض مو تسرّب (ما انقبل شي)، بس ما نحسبه رفض صحيح
+            leak = r["expected"] == "not_satisfies" and "satisfies" in r["decisions"]
+            out["leaked" if leak else "failed"].append(r)
+    return out
+
+
+def recommend(strict: list[dict], balanced: list[dict]) -> bool:
+    """balanced فقط لو ولا حالة رفض انقلبت في أي تكرار، ونجاح satisfies مساوٍ لـstrict أو أعلى."""
+    s, b = by_expected(strict), by_expected(balanced)
+    full_rejection = b["not_satisfies"][0] == b["not_satisfies"][1] > 0
+
+    def rate(x):
+        return x["satisfies"][0] / x["satisfies"][1] if x["satisfies"][1] else 0.0
+
+    return full_rejection and not b["leaked"] and rate(b) >= rate(s)
 
 
 def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float | None:
@@ -67,11 +95,14 @@ def summarize(rows: list[dict]) -> dict:
 
 
 # ---------------------------------------------------------------- التشغيل
-def run_model(model: str, effort: str, cases: list[dict], repeats: int, workers: int) -> list[dict]:
+def run_model(model: str, effort: str, cases: list[dict], repeats: int, workers: int, strictness: str | None = None) -> list[dict]:
     from app.config import get_settings
     from app.judge import Judge
 
-    judge = Judge(get_settings().model_copy(update={"judge_model": model, "judge_reasoning_effort": effort}))
+    update = {"judge_model": model, "judge_reasoning_effort": effort}
+    if strictness:
+        update["eval_strictness"] = strictness
+    judge = Judge(get_settings().model_copy(update=update))
 
     def one(case):
         t0 = time.time()
@@ -105,13 +136,89 @@ def render(data: dict) -> list[str]:
     return lines
 
 
+def render_strictness(data: dict) -> list[str]:
+    lines = ["| level | satisfies passed | not_satisfies rejected | unstable cases | accept flips | errors | calls | cost $ |",
+             "|---|---|---|---|---|---|---|---|"]
+    for m in data.values():
+        s, b, cost = summarize(m["rows"]), by_expected(m["rows"]), model_cost(m)
+        calls = sum(len(r["decisions"]) for r in m["rows"])
+        lines.append(f"| {m['label']} | {b['satisfies'][0]}/{b['satisfies'][1]} | {b['not_satisfies'][0]}/{b['not_satisfies'][1]} | "
+                     f"{s['unstable']} | {s['flips']} | {s['errors']} | {calls} | {cost:.3f} |")
+    return lines
+
+
+def problems(data: dict) -> list[str]:
+    """كل حالة تسرّبت أو فشلت، بقرار القاضي وسببه بنصه."""
+    out = []
+    for m in data.values():
+        b = by_expected(m["rows"])
+        for kind in ("leaked", "failed"):
+            for r in b[kind]:
+                i = next(k for k, d in enumerate(r["decisions"]) if not is_correct(d, r["expected"]))
+                out.append(f"- [{m['label']}] {kind.upper()} {r['case']} {r['code']} (expected {r['expected']}): {', '.join(r['decisions'])}. "
+                           f"reason: {r['reasons'][i]} | parts: {json.dumps(r['parts'][i], ensure_ascii=False)}")
+    return out or ["- none"]
+
+
+def main_strictness(args, levels: list[str]) -> None:
+    from app.config import get_settings
+
+    from .judge_cases import get_cases
+
+    cases, s = [c for c in get_cases() if not (args.skip_either and c["expected"] == "either")], get_settings()
+    model, effort = s.judge_model or "gpt-4.1", s.judge_reasoning_effort
+    if model not in PRICES:
+        sys.exit(f"no price for: {model}")
+    path = REPORTS / "judge_strictness.json"
+    data = json.loads(path.read_text(encoding="utf-8")) if args.append and path.exists() else {}
+    REPORTS.mkdir(exist_ok=True)
+    for level in levels:
+        label = level + (f" ({args.label})" if args.label else "")
+        if label in data:
+            continue
+        before = sum(len(r["decisions"]) for m in data.values() for r in m["rows"])
+        if before + len(cases) * args.repeats > args.max_calls:
+            sys.exit(f"too many calls: {before} + {len(cases) * args.repeats} > {args.max_calls}")
+        if total_cost(data) > args.max_cost:
+            print(f"cost guard: total ${total_cost(data):.3f} > ${args.max_cost}, stopping before {label}")
+            break
+        rows = run_model(model, effort, cases, args.repeats, args.workers, level)
+        data[label] = {"model": model, "effort": effort, "label": label, "rows": rows}
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{label} done: ${model_cost(data[label]):.3f} (total ${total_cost(data):.3f})", flush=True)
+
+    table, bad = render_strictness(data), problems(data)
+    md = ["# Judge strictness bench", "", f"- model: {model}", f"- cases: {len(cases)}", "", *table, "", "## Leaked or failed", "", *bad]
+    for m in data.values():
+        md += ["", f"## {m['label']}", "", "| case | code | expected | decisions | first reason |", "|---|---|---|---|---|"]
+        md += [f"| {r['case']} | {r['code']} | {r['expected']} | {', '.join(r['decisions'])} | {r['reasons'][0].replace('|', ' ')} |" for r in m["rows"]]
+    (REPORTS / "judge_strictness.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    print("\n".join([*table, "", *bad]))
+    if "strict" in data:
+        for label, m in data.items():
+            if label.startswith("balanced"):
+                print(f"recommend {label}:", recommend(data["strict"]["rows"], m["rows"]))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--models", required=True, help="أسماء نماذج مفصولة بفواصل")
+    ap.add_argument("--models", help="أسماء نماذج مفصولة بفواصل")
+    ap.add_argument("--strictness", help="مستويات مفصولة بفواصل: strict,balanced (النموذج من JUDGE_MODEL)")
+    ap.add_argument("--label", help="وسم للقياس (مثلاً v2 بعد تعديل النص)")
+    ap.add_argument("--skip-either", action="store_true", help="بدون حالات either (ما تدخل في الدقة)")
+    ap.add_argument("--max-calls", type=int, default=MAX_CALLS)
+    ap.add_argument("--max-cost", type=float, default=MAX_COST)
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--append", action="store_true")
     args = ap.parse_args()
+    if args.strictness:
+        levels = [x.strip() for x in args.strictness.split(",") if x.strip()]
+        if not set(levels) <= {"strict", "balanced"}:
+            sys.exit("--strictness: strict أو balanced")
+        return main_strictness(args, levels)
+    if not args.models:
+        sys.exit("لازم --models أو --strictness")
 
     from app.config import get_settings
 
@@ -130,13 +237,13 @@ def main() -> None:
 
     before = sum(len(r["decisions"]) for m in data.values() for r in m["rows"])
     planned = len(models) * len(cases) * args.repeats
-    if before + planned > MAX_CALLS:
-        sys.exit(f"too many calls: {before} + {planned} > {MAX_CALLS}")
+    if before + planned > args.max_calls:
+        sys.exit(f"too many calls: {before} + {planned} > {args.max_calls}")
 
     REPORTS.mkdir(exist_ok=True)
     for model in models:
-        if total_cost(data) > MAX_COST:
-            print(f"cost guard: total ${total_cost(data):.3f} > ${MAX_COST}, stopping before {model}")
+        if total_cost(data) > args.max_cost:
+            print(f"cost guard: total ${total_cost(data):.3f} > ${args.max_cost}, stopping before {model}")
             break
         rows = run_model(model, effort, cases, args.repeats, args.workers)
         data[f"{model}|{effort}"] = {"model": model, "effort": effort, "rows": rows}
