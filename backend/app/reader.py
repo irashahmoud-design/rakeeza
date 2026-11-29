@@ -1,0 +1,188 @@
+"""قراءة الملف صفحة صفحة وتخزين نص كل صفحة في جدول pages.
+
+reader.process(file_id) هو كل المنطق. هو لا يعرف مين شغّله، فبعدين نبدّل طريقة التشغيل
+(مهمة بالخلفية الحين، وطابور مهام لما ننشر على فيرسل) بدون ما نغيّر شي هنا.
+
+يقدر يكمل من حيث وقف: لو فشلت صفحتين من 40، إعادة التشغيل تقرأ الصفحتين بس.
+"""
+import concurrent.futures as cf
+import logging
+from functools import lru_cache
+
+import psycopg
+from psycopg.rows import dict_row
+
+from .config import get_settings
+from .extract import (
+    ExtractError,
+    docx_text,
+    normalize_image,
+    open_pdf,
+    render_pdf_page,
+    xlsx_sheets,
+)
+from .storage import get_storage
+from .textnorm import MAX_NORM_CHARS, search_text
+from .transcribe import Transcriber
+
+log = logging.getLogger("rakeeza.reader")
+
+
+def _clean(text: str) -> str:
+    return (text or "").replace("\x00", "")  # Postgres يرفض هذا الرمز
+
+
+class Reader:
+    def __init__(self, connect, storage, transcriber, settings):
+        self.connect = connect          # دالة ترجع اتصال Postgres جديد
+        self.storage = storage
+        self.transcriber = transcriber
+        self.s = settings
+
+    # ------------------------------------------------------------ الدخول
+    def process(self, file_id) -> None:
+        try:
+            self._process(file_id)
+        except Exception:
+            log.exception("reading failed unexpectedly: %s", file_id)
+            self._fail(file_id, "internal_error")
+
+    def _process(self, file_id) -> None:
+        with self.connect() as db:
+            # نحجز الملف: لو أحد ثاني يقرأه الحين أو انقرأ خلاص، ما نسوي شي
+            row = db.execute(
+                """update files set status = 'reading', error = null
+                   where id = %s and status in ('uploaded', 'failed')
+                   returning id, kind, storage_path""",
+                (file_id,),
+            ).fetchone()
+            if not row:
+                return
+
+            try:
+                data = self.storage.download(row["storage_path"])
+            except Exception:
+                log.exception("download failed: %s", file_id)
+                return self._set_failed(db, file_id, "download_failed")
+
+            try:
+                kind = row["kind"]
+                if kind == "pdf":
+                    failed = self._read_pdf(db, file_id, data)
+                elif kind == "image":
+                    failed = self._read_image(db, file_id, data)
+                elif kind == "docx":
+                    failed = self._read_docx(db, file_id, data)
+                elif kind == "xlsx":
+                    failed = self._read_xlsx(db, file_id, data)
+                else:
+                    raise ExtractError("unsupported_kind")
+            except ExtractError as e:
+                return self._set_failed(db, file_id, e.code)
+
+            if failed:
+                return self._set_failed(db, file_id, "failed_pages:" + ",".join(map(str, failed)))
+            db.execute("update files set status = 'read', error = null where id = %s", (file_id,))
+
+    # ------------------------------------------------------------ الأنواع
+    def _read_pdf(self, db, file_id, data) -> list[int]:
+        doc = open_pdf(data)
+        try:
+            n = len(doc)
+            db.execute("update files set page_count = %s where id = %s", (n, file_id))
+            if n == 0:
+                raise ExtractError("empty_pdf")
+            if n > self.s.max_pages:
+                raise ExtractError("too_many_pages")
+            todo = self._missing_pages(db, file_id, n)
+            return self._transcribe(db, file_id, todo, lambda p: render_pdf_page(doc, p - 1, self.s.render_dpi))
+        finally:
+            doc.close()
+
+    def _read_image(self, db, file_id, data) -> list[int]:
+        jpeg = normalize_image(data)
+        db.execute("update files set page_count = 1 where id = %s", (file_id,))
+        todo = self._missing_pages(db, file_id, 1)
+        return self._transcribe(db, file_id, todo, lambda p: jpeg)
+
+    def _read_docx(self, db, file_id, data) -> list[int]:
+        text = docx_text(data)
+        db.execute("update files set page_count = 1 where id = %s", (file_id,))
+        self._save_page(db, file_id, 1, text, None, "docx")  # Word ما فيه صفحات ثابتة: نخزنه كصفحة وحدة
+        return []
+
+    def _read_xlsx(self, db, file_id, data) -> list[int]:
+        sheets = xlsx_sheets(data)
+        db.execute("update files set page_count = %s where id = %s", (len(sheets), file_id))
+        for i, (title, text) in enumerate(sheets, start=1):
+            self._save_page(db, file_id, i, text, title, "xlsx")  # كل ورقة = "صفحة"
+        return []
+
+    # ------------------------------------------------------------ مشترك
+    def _transcribe(self, db, file_id, todo: list[int], render) -> list[int]:
+        """يقرأ الصفحات بـOpenAI، عدة صفحات بنفس الوقت. يرجّع أرقام الصفحات اللي فشلت."""
+        if not todo:
+            return []
+        if not (self.s.openai_api_key and self.s.openai_model):
+            raise ExtractError("missing_openai_config")
+
+        failed: list[int] = []
+        workers = max(1, self.s.read_concurrency)
+        with cf.ThreadPoolExecutor(max_workers=workers) as pool:
+            for i in range(0, len(todo), workers * 2):
+                futures = {}
+                for p in todo[i : i + workers * 2]:
+                    try:
+                        image = render(p)  # الرسم بالخيط الرئيسي، لأن مكتبة PDF ما تتحمل الخيوط
+                    except Exception:
+                        log.warning("render failed: page %s", p, exc_info=True)
+                        failed.append(p)
+                        continue
+                    futures[pool.submit(self.transcriber.transcribe, image, p)] = p
+                for fut in cf.as_completed(futures):
+                    p = futures[fut]
+                    try:
+                        text = fut.result()
+                    except Exception:
+                        log.warning("transcribe failed: page %s", p, exc_info=True)
+                        failed.append(p)
+                        continue
+                    self._save_page(db, file_id, p, text, None, "openai")
+        return sorted(failed)
+
+    def _missing_pages(self, db, file_id, total: int) -> list[int]:
+        done = {r["page_number"] for r in db.execute("select page_number from pages where file_id = %s", (file_id,))}
+        return [p for p in range(1, total + 1) if p not in done]
+
+    def _save_page(self, db, file_id, number, text, label, method) -> None:
+        text = _clean(text)
+        # لو تغيّر نص الصفحة نصفّر الـembedding القديم، والفهرسة تحسبه من جديد
+        db.execute(
+            """insert into pages (file_id, page_number, label, text, method, norm_text)
+               values (%s, %s, %s, %s, %s, %s)
+               on conflict (file_id, page_number)
+               do update set text = excluded.text, label = excluded.label, method = excluded.method,
+                             norm_text = excluded.norm_text, embedding = null, embedding_model = null,
+                             indexed_at = null""",
+            (file_id, number, label, text, method, search_text(text)[:MAX_NORM_CHARS]),
+        )
+
+    def _set_failed(self, db, file_id, code: str) -> None:
+        db.execute("update files set status = 'failed', error = %s where id = %s", (code, file_id))
+
+    def _fail(self, file_id, code: str) -> None:
+        try:
+            with self.connect() as db:
+                self._set_failed(db, file_id, code)
+        except Exception:
+            log.exception("could not mark file as failed: %s", file_id)
+
+
+@lru_cache
+def get_reader() -> Reader:
+    s = get_settings()
+
+    def connect():
+        return psycopg.connect(s.database_url, row_factory=dict_row, prepare_threshold=None, autocommit=True)
+
+    return Reader(connect, get_storage(), Transcriber(s), s)
