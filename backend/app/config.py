@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     eval_workers: int = 4              # كم بند يتقيّم بنفس الوقت
     judge_model: str = ""              # القاضي. فاضي = eval_model ثم openai_model
 
+    # --- الخطوة 9: الشاشة ---
+    association_name: str = "الجمعية"
+
 
 @lru_cache
 def get_settings() -> Settings:

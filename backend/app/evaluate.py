@@ -24,6 +24,7 @@ log = logging.getLogger("rakeeza.evaluate")
 
 CANDIDATES = 8
 MAX_EVIDENCE = 3
+MAX_QUOTE_CHARS = 300
 
 _SECRETS = [
     (re.compile(r"sk-[\w*.-]+"), "***"),
@@ -66,19 +67,20 @@ def check_evidence(items: list[dict], pages: list[dict]) -> list[dict]:
         m = re.fullmatch(r"[Pp]?(\d+)", e["page_ref"].strip())
         n = int(m[1]) - 1 if m else -1
         page = pages[n] if 0 <= n < len(pages) else None
+        quote = e["quote"][:MAX_QUOTE_CHARS]
         level, score, corrected = "none", 0.0, False
         if page:
-            level, score = verify_quote(e["quote"], page["text"])
+            level, score = verify_quote(quote, page["text"])
             if level == "none":
                 for other in pages:
-                    if other is not page and verify_quote(e["quote"], other["text"])[0] == "exact":
+                    if other is not page and verify_quote(quote, other["text"])[0] == "exact":
                         page, level, score, corrected = other, "exact", 100.0, True
                         break
         out.append({
             "page": page,
             "file_id": page["file_id"] if page else None,
             "page_number": page["page_number"] if page else None,
-            "quote": e["quote"],
+            "quote": quote,
             "kind": e["kind"],
             "why": e["why"],
             "verified": level,
@@ -215,7 +217,7 @@ class Evaluator:
 
     def _judge_one(self, req: dict, e: dict):
         """يعرض الدليل على القاضي لو كان "يثبت" ومتحقق منه، ويحدد final_kind. يرجّع usage (أو None)."""
-        e.update(judge_decision=None, judge_reason=None, final_kind="mentions")
+        e.update(judge_decision=None, judge_reason=None, judge_parts=None, final_kind="mentions")
         if e["kind"] != "proves" or e["verified"] not in ("exact", "approx"):
             return None
         page = e["page"]
@@ -225,7 +227,7 @@ class Evaluator:
             log.warning("judge failed: %s", req["code"], exc_info=True)
             e["judge_decision"] = "error"   # تحفّظ: بدون قاضي ما نعتبره يثبت
             return None
-        e.update(judge_decision=d["decision"], judge_reason=d["reason"])
+        e.update(judge_decision=d["decision"], judge_reason=d["reason"], judge_parts=d["parts"])
         if d["decision"] == "satisfies":
             e["final_kind"] = "proves"
         return usage
@@ -244,11 +246,11 @@ class Evaluator:
                 db.execute(
                     """insert into evidence (run_id, requirement_code, file_id, page_number, quote, kind, why,
                                              verified, match_score, page_corrected, judge_decision, judge_reason,
-                                             final_kind)
-                       values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                                             judge_parts, final_kind)
+                       values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                     (run_id, req["code"], e["file_id"], e["page_number"], e["quote"], e["kind"], e["why"],
                      e["verified"], e["match_score"], e["page_corrected"], e["judge_decision"], e["judge_reason"],
-                     e["final_kind"]),
+                     Jsonb(e["judge_parts"]) if e["judge_parts"] is not None else None, e["final_kind"]),
                 )
             db.execute(
                 """update evaluation_runs set items_done = items_done + 1,

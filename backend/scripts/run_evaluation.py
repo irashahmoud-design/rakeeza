@@ -4,7 +4,7 @@
   python -m scripts.run_evaluation [--standard S1|S2|S3] [--limit N] [--resume RUN_ID] [--workers 4]
   python -m scripts.run_evaluation --codes S1-P01-C1,S1-P02-C1      بنود محددة (يتجاهل --standard و--limit)
 
-التقرير: reports/step6b_report.md، ومع --codes: reports/codes_report.md (المجلد مو داخل git)
+التقرير: reports/evaluation_report.md، ومع --codes: reports/codes_report.md (المجلد مو داخل git)
 """
 import argparse
 import pathlib
@@ -22,7 +22,7 @@ ap.add_argument("--workers", type=int)
 ap.add_argument("--codes", help="أكواد بنود مفصولة بفواصل")
 args = ap.parse_args()
 
-REPORT = pathlib.Path(__file__).parent.parent / "reports" / ("codes_report.md" if args.codes else "step6b_report.md")
+REPORT = pathlib.Path(__file__).parent.parent / "reports" / ("codes_report.md" if args.codes else "evaluation_report.md")
 PREVIOUS_RUN = "e4c6f381-2fda-4464-9f56-e91655320c6f"   # التشغيل قبل القاضي، للمقارنة
 DECISIONS = ("satisfies", "partial", "does_not_satisfy", "error")
 STATUSES = ("evidence_found", "partial", "no_evidence", "error")
@@ -106,7 +106,7 @@ for s in STATUSES[:3]:
     summary.append(f"| {s} | {sum(p['status'] == s for p in previous)} | {sum(r['status'] == s for r in results)} |")
 
 # ------------------------------------------------------------ التقرير
-lines = ["# Step 6b report", "", f"- run id: {run_id}", f"- model: {run['model']}", "", "## Summary", "", *summary, "",
+lines = ["# Evaluation report", "", f"- run id: {run_id}", f"- model: {run['model']}", "", "## Summary", "", *summary, "",
          "## Requirements with evidence", "", "| code | status | kind | final_kind | verified | file | page | quote |",
          "|---|---|---|---|---|---|---|---|"]
 for r in results:
