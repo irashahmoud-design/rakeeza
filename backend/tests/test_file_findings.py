@@ -149,9 +149,9 @@ class FakeDB:
 
 
 HANDLERS = [
-    ("with spent as", "budget"), ("as usd", "batch"), ("content_hash = %(h)s", "copies"),
+    ("with fp as", "twins"), ("with spent as", "budget"), ("as usd", "batch"), ("content_hash = %(h)s", "copies"),
     ("status = 'running' and started_at", "running"), ("insert into evaluation_runs", "inserted"),
-    ("from evaluation_runs where file_id", "file_run"), ("select requirement_codes from evaluation_runs", "run_codes"),
+    ("from evaluation_runs where file_id", "file_run"), ("select requirement_codes, file_id from evaluation_runs", "run_codes"),
     ("from requirement_results x join", "latest"), ("from requirement_results where run_id", "own"),
     ("from evidence where file_id", "evidence"), ("select page_number, text from pages", "pages"),
     ("select * from files", "file"), ("select files.id", "file_out"),
@@ -335,7 +335,7 @@ def findings_db(**over):
     return FakeDB(**{**rows, **over})
 
 
-KEYS = {"file_id", "name", "type", "type_label", "page_count", "duplicate", "state", "stopped", "message", "errors", "counts",
+KEYS = {"file_id", "name", "type", "type_label", "page_count", "duplicate", "note", "state", "stopped", "message", "errors", "counts",
         "conditions", "score", "cost_usd"}
 
 
@@ -377,6 +377,88 @@ def test_findings_of_unevaluated_unclassified_and_stopped_files():
 
 def test_findings_unknown_file(api):
     assert api(FakeDB()).get(f"/api/files/{FID}/findings").status_code == 404
+
+
+# ---------------------------------------------------------------- النسخة المطابقة (الخطوة 17)
+def twin(hash_=None, earlier=True, id_=OLD):
+    return {"id": id_, "content_hash": hash_, "earlier": earlier}
+
+
+def test_findings_count_evidence_of_identical_copy(api):
+    db = findings_db(twins=[twin()])
+    f = api(db).get(f"/api/files/{FID}/findings").json()
+    assert f["note"] == "(النسخة المطابقة مرفوعة قبل)" and f["duplicate"] is True
+    assert f["counts"] == {"evidence_found": 2, "partial": 1, "no_evidence": 1}
+    ids = next(p[0] for sql, p in db.log if "from evidence where file_id" in sql)
+    assert [str(i) for i in ids] == [FID, OLD]
+
+
+def test_findings_of_twin_still_need_literal_quote_in_this_file(api):
+    db = findings_db(twins=[twin()], pages=[{"page_number": 1, "text": "صفحة ثانية ما فيها الاقتباس أبداً"}])
+    f = api(db).get(f"/api/files/{FID}/findings").json()
+    assert f["counts"]["evidence_found"] == 0 and all(c["quote"] is None for c in f["conditions"])
+
+
+def test_no_note_without_earlier_copy(api):
+    assert api(findings_db()).get(f"/api/files/{FID}/findings").json()["note"] is None
+    f = api(findings_db(twins=[twin(earlier=False)])).get(f"/api/files/{FID}/findings").json()
+    assert f["note"] is None and f["duplicate"] is False   # النسخة الأولى نفسها مو مكررة
+
+
+def test_plan_detects_old_copy_without_hash_by_text():
+    e = make({CODES[0]: m()})
+    plan = e.plan(FakeDB(budget=budget(), twins=[twin()]), file_row())
+    assert plan == {"status": "duplicate", "codes": [], "duplicate_of": OLD}
+    assert e.plan(FakeDB(budget=budget(), twins=[twin()]), file_row(content_hash=None))["status"] == "duplicate"
+
+
+def test_text_match_only_counts_old_files_without_hash():
+    e = make({CODES[0]: m()})
+    assert e.plan(FakeDB(budget=budget(), twins=[twin("x" * 64)]), file_row())["status"] == "started"       # له بصمة مختلفة
+    assert e.plan(FakeDB(budget=budget(), twins=[twin(earlier=False)]), file_row())["status"] == "started"  # أحدث منه
+
+
+def test_hash_match_wins_over_text():
+    plan = make({}).plan(FakeDB(budget=budget(), copies=[{"id": RUN}], twins=[twin()]), file_row())
+    assert plan["duplicate_of"] == RUN
+
+
+def test_twin_query_is_read_only_and_ignores_tiny_files():
+    from app.file_eval import MIN_TWIN_CHARS, find_twins
+
+    db = FakeDB()
+    assert find_twins(db, FID) == []
+    sql, params = db.log[0]
+    assert sql.lstrip().startswith("with fp as") and params == {"id": FID, "min": MIN_TWIN_CHARS}
+
+
+def copy_page(i, file, text=PAGE):
+    return {"page_id": i, "file_id": file, "text": text}
+
+
+def test_dedupe_prefers_page_of_evaluated_file():
+    from app.evaluate import dedupe_pages
+
+    a, other, b = copy_page(1, OLD), copy_page(2, RUN, "نص ثاني مختلف عن الأول"), copy_page(3, FID, "  " + PAGE)
+    assert dedupe_pages([a, other, b]) == ([a, other], [b])                          # بدون ملف مفضّل: كما كان
+    assert dedupe_pages([a, other, b], UUID(FID)) == ([b, other], [a])               # بنفس مكانه بالترتيب
+    assert dedupe_pages([b, other, a], FID) == ([b, other], [a])                     # هو الأول أصلاً
+    assert dedupe_pages([a, other, copy_page(4, RUN)], FID) == ([a, other], [copy_page(4, RUN)])
+    assert dedupe_pages([b, copy_page(5, FID)], FID) == ([b], [copy_page(5, FID)])   # صفحتين من نفس الملف: الأولى
+
+
+def test_file_run_passes_preferred_file_to_evaluation():
+    seen = []
+
+    class E(Evaluator):
+        def evaluate_one(self, db, run_id, req, costs=None, guard=None, prefer_file=None):
+            seen.append(prefer_file)
+
+    s = get_settings().model_copy(update={"openai_api_key": "k"})
+    for file_id in (FID, None):
+        db = FakeDB(run_codes=[{"requirement_codes": CODES[:1], "file_id": file_id}])
+        E(lambda db=db: db, s, None, Boom(), Boom()).process(RUN)
+    assert seen == [FID, None]
 
 
 # ---------------------------------------------------------------- الاتصال بالقاعدة

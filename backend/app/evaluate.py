@@ -50,13 +50,21 @@ def conditions(standards: list[str] | None = None) -> list[dict]:
     ]
 
 
-def dedupe_pages(pages: list[dict]) -> tuple[list[dict], list[dict]]:
-    """(الصفحات بدون تكرار، المحذوفة). النسخ المكررة من نفس الصفحة نبقي أولها بالترتيب."""
-    seen, kept, removed = set(), [], []
+def dedupe_pages(pages: list[dict], prefer_file=None) -> tuple[list[dict], list[dict]]:
+    """(الصفحات بدون تكرار، المحذوفة). النسخ المكررة من نفس الصفحة نبقي أولها بالترتيب.
+    prefer_file: عند تقييم ملف معيّن تاخذ صفحته مكان نسختها المطابقة، عشان الأدلة تنكتب باسمه."""
+    at: dict[str, int] = {}
+    kept, removed = [], []
     for p in pages:
         key = canon(p["text"])
-        (removed if key in seen else kept).append(p)
-        seen.add(key)
+        if key not in at:
+            at[key] = len(kept)
+            kept.append(p)
+        elif prefer_file and str(p["file_id"]) == str(prefer_file) != str(kept[at[key]]["file_id"]):
+            removed.append(kept[at[key]])
+            kept[at[key]] = p
+        else:
+            removed.append(p)
     return kept, removed
 
 
@@ -129,7 +137,7 @@ class Evaluator:
 
     def _process(self, run_id, workers: int, on_progress, guard=None) -> None:
         with self.connect() as db:
-            run = db.execute("select requirement_codes from evaluation_runs where id = %s", (run_id,)).fetchone()
+            run = db.execute("select requirement_codes, file_id from evaluation_runs where id = %s", (run_id,)).fetchone()
             if not run:
                 return
             db.execute("delete from requirement_results where run_id = %s and status = 'error'", (run_id,))
@@ -146,6 +154,7 @@ class Evaluator:
             return self._finish_failed(run_id, "missing_openai_config")
 
         by_code = {r["code"]: r for r in conditions()}
+        prefer = {"prefer_file": run["file_id"]} if run.get("file_id") else {}   # تشغيل خاص بملف
         todo = [c for c in run["requirement_codes"] if c not in done]
         local = threading.local()      # كل عامل له اتصال خاص
         opened = []
@@ -162,7 +171,7 @@ class Evaluator:
                 return   # حد التكلفة: الشرط يبقى بدون نتيجة
             costs = []
             try:
-                self.evaluate_one(worker_db(), run_id, by_code[code], costs, guard)
+                self.evaluate_one(worker_db(), run_id, by_code[code], costs, guard, **prefer)
             except Exception as e:
                 log.warning("evaluation item failed: %s", code, exc_info=True)
                 self._store_error(worker_db(), run_id, code, by_code.get(code), _safe_error(e), sum(costs))
@@ -195,7 +204,8 @@ class Evaluator:
             )
 
     # ------------------------------------------------------------ بند واحد
-    def evaluate_one(self, db, run_id, req: dict, costs: list | None = None, guard=None) -> None:
+    def evaluate_one(self, db, run_id, req: dict, costs: list | None = None, guard=None,
+                     prefer_file=None) -> None:
         """costs: قائمة نضيف لها تكلفة كل استدعاء أول ما يخلص (حتى لو فشل الباقي)."""
         costs = [] if costs is None else costs
 
@@ -225,7 +235,7 @@ class Evaluator:
         if not pages:   # انمسحت الصفحات بين البحث والقراءة (إعادة قراءة الملف)
             return self._store(db, run_id, req, "not_found", "no_evidence", "no_candidates", list(listed.values()), [], [])
 
-        pages, removed = dedupe_pages(pages)
+        pages, removed = dedupe_pages(pages, prefer_file)
         for p in removed:
             listed[p["page_id"]]["duplicate"] = True   # انحذفت قبل الاستخراج لأنها نسخة مكررة
 

@@ -134,6 +134,7 @@ class FindingsOut(BaseModel):
     type_label: str
     page_count: int
     duplicate: bool
+    note: str | None
     state: str
     stopped: bool
     message: str | None
