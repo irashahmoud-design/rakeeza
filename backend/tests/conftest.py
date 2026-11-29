@@ -169,6 +169,8 @@ def client(storage):
         pytest.skip("حددي TEST_DATABASE_URL لتشغيل الاختبارات")
 
     with psycopg.connect(TEST_DB, autocommit=True) as con:
+        for table in ("evidence", "requirement_results", "evaluation_runs"):
+            con.execute(f"drop table if exists {table}")
         con.execute("drop table if exists pages")
         con.execute("drop table if exists files")
         con.execute("drop table if exists requirement_index")

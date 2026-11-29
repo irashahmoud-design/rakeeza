@@ -41,12 +41,32 @@ _STOP_WORDS = """
 STOP_WORDS = frozenset(search_text(w) for w in _STOP_WORDS.split())
 
 
+# مرادفات للبحث النصي فقط: لو كلمة من البند في مجموعة نبحث عن باقي كلماتها معها
+SYNONYM_GROUPS = [
+    [search_text(w) for w in group]
+    for group in (
+        ("ميزانية", "موازنة"),
+        ("مدقق", "مراجع", "محاسب"),
+        ("قوائم", "بيانات"),
+        ("لائحة", "نظام"),
+        ("عمومية", "جمعية"),
+    )
+]
+MAX_TOKENS = 30   # الكلمات الأصلية مع المرادفات
+
+
 def query_tokens(text: str, limit: int = 25) -> list[str]:
-    """كلمات البحث بترتيب أول ظهور، بدون تكرار ولا كلمات شائعة ولا كلمات أقل من حرفين."""
+    """كلمات البحث بترتيب أول ظهور، بدون تكرار ولا كلمات شائعة ولا كلمات أقل من حرفين.
+    limit للكلمات الأصلية، وبعدها المرادفات، والمجموع حتى 30."""
     out: dict[str, None] = {}
     for w in search_text(text).split():
         if len(w) >= 2 and w not in STOP_WORDS:
             out.setdefault(w)
             if len(out) >= limit:
                 break
-    return list(out)
+    for w in list(out):
+        for group in SYNONYM_GROUPS:
+            if w in group:
+                for other in group:
+                    out.setdefault(other)
+    return list(out)[:MAX_TOKENS]

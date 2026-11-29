@@ -40,19 +40,33 @@ def test_search_text_keeps_short_words():
 
 
 def test_query_tokens_drop_stop_words_and_short_words():
-    assert query_tokens("هل تم اعتماد الميزانية من مجلس الإدارة و ب على ذلك") == ["اعتماد", "ميزانيه", "مجلس", "اداره"]
+    assert query_tokens("هل تم اعتماد الميزانية من مجلس الإدارة و ب على ذلك") == ["اعتماد", "ميزانيه", "مجلس", "اداره", "موازنه"]
     assert "علي" in STOP_WORDS and "الي" in STOP_WORDS  # نفس التطبيع على القائمة
 
 
 def test_query_tokens_unique_in_first_seen_order():
-    assert query_tokens("لائحة الميزانية واللائحة ميزانية محضر") == ["لائحه", "ميزانيه", "محضر"]
-    assert query_tokens("محضر الميزانية المحضر ميزانية") == ["محضر", "ميزانيه"]
+    assert query_tokens("لائحة الميزانية واللائحة ميزانية محضر") == ["لائحه", "ميزانيه", "محضر", "نظام", "موازنه"]
+    assert query_tokens("محضر القرار المحضر قرار") == ["محضر", "قرار"]
 
 
 def test_query_tokens_limit():
     text = " ".join(f"كلمة{i}" for i in range(60))
     assert len(query_tokens(text)) == 25
     assert query_tokens(text, limit=3) == ["كلمه0", "كلمه1", "كلمه2"]
+
+
+def test_synonyms_are_added_after_original_words():
+    assert query_tokens("اعتماد الموازنة") == ["اعتماد", "موازنه", "ميزانيه"]
+    assert query_tokens("اعتماد الميزانية") == ["اعتماد", "ميزانيه", "موازنه"]
+    assert query_tokens("المراجع الخارجي") == ["مراجع", "خارجي", "مدقق", "محاسب"]
+    assert query_tokens("الميزانية والموازنة") == ["ميزانيه", "موازنه"]  # بدون تكرار
+
+
+def test_synonyms_total_limit():
+    text = "ميزانية مدقق قوائم لائحة عمومية " + " ".join(f"كلمة{i}" for i in range(60))
+    tokens = query_tokens(text)
+    assert len(tokens) == 30 and "كلمه19" in tokens and "كلمه20" not in tokens  # 25 أصلية
+    assert tokens[25:] == ["موازنه", "مراجع", "محاسب", "بيانات", "نظام"]  # والمرادفات بعدها حتى 30
 
 
 def test_query_tokens_are_safe_for_tsquery():
