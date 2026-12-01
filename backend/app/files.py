@@ -4,7 +4,7 @@
   1) الشاشة تطلب رابط رفع         -> POST /api/files/upload-url
   2) المتصفح يرفع الملف مباشرة لسوبابيس (مو عن طريق السيرفر)
   3) الشاشة تبلّغنا إن الرفع خلص   -> POST /api/files/{id}/complete
-     ومن هنا تبدأ قراءة الملف بالخلفية (status: reading ثم read)
+     وداخل نفس الطلب ينقرأ الملف ويتصنّف ويتفهرس (status: reading ثم read ثم classified)
   4) تعرض الشاشة التقدم من GET /api/files (pages_read من page_count)
   5) بعد القراءة يتصنّف الملف (status: classified)، وتقدر الشاشة تعدّله يدوياً
 """
@@ -12,9 +12,10 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
+from .budget import get_budget
 from .classify import get_classifier
 from .config import get_settings
 from .costs import STOP_MESSAGE, batch_spent
@@ -166,26 +167,29 @@ def _get(db, file_id: UUID):
 
 
 def _process_file(reader, classifier, indexer, file_id: UUID, force: bool = False) -> None:
-    """مهمة الخلفية: قراءة ثم تصنيف ثم فهرسة. لو فشلت القراءة الباقي ما يسوي شي."""
+    """قراءة ثم تصنيف ثم فهرسة. لو فشلت القراءة الباقي ما يسوي شي."""
     reader.process(file_id)
     classifier.process(file_id, force=force)
     indexer.process(file_id)
 
 
 @router.post("/upload-url", response_model=UploadResponse)
-def create_upload_url(req: UploadRequest, db=Depends(get_db), storage=Depends(get_storage)):
+def create_upload_url(
+    req: UploadRequest, db=Depends(get_db), storage=Depends(get_storage), budget=Depends(get_budget)
+):
     name = _clean_name(req.filename)
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if ext not in ALLOWED:
         raise _err(400, "unsupported_type", "نوع الملف غير مدعوم. المدعوم: PDF وصور وWord وExcel.")
 
-    max_bytes = get_settings().max_upload_mb * 1024 * 1024
+    max_bytes = get_settings().upload_limit_mb * 1024 * 1024
     if req.size > max_bytes:
-        raise _err(413, "too_large", f"حجم الملف أكبر من {get_settings().max_upload_mb} ميجا.")
+        raise _err(413, "too_large", f"حجم الملف أكبر من {get_settings().upload_limit_mb} ميجا. صغّروه أو قسّموه وجربوا مرة ثانية.")
 
     original = earlier_copy(db, req.sha256)
     if original:   # نفس المحتوى مرفوع من قبل: ما نرفعه ولا نصرف شي
         return {"file": _get(db, original), "upload": None, "duplicate": True}
+    budget.ensure()   # الحد اليومي: نوقف قبل الرفع
     if req.batch_id and batch_spent(db, req.batch_id) >= get_settings().batch_cost_limit:
         raise _err(409, "cost_limit", STOP_MESSAGE)
 
@@ -207,7 +211,6 @@ def create_upload_url(req: UploadRequest, db=Depends(get_db), storage=Depends(ge
 @router.post("/{file_id}/complete", response_model=FileOut)
 def complete_upload(
     file_id: UUID,
-    background: BackgroundTasks,
     db=Depends(get_db),
     storage=Depends(get_storage),
     reader=Depends(get_reader),
@@ -224,12 +227,12 @@ def complete_upload(
     if size is None:
         raise _err(409, "not_uploaded", "ما وصلنا الملف. أعيدي الرفع.")
 
-    if size > get_settings().max_upload_mb * 1024 * 1024:
+    if size > get_settings().upload_limit_mb * 1024 * 1024:
         storage.remove(row["storage_path"])
         db.execute(
             "update files set status = 'failed', error = 'too_large' where id = %s", (file_id,)
         )
-        raise _err(413, "too_large", f"حجم الملف أكبر من {get_settings().max_upload_mb} ميجا.")
+        raise _err(413, "too_large", f"حجم الملف أكبر من {get_settings().upload_limit_mb} ميجا. صغّروه أو قسّموه وجربوا مرة ثانية.")
 
     db.execute(
         """update files set status = 'uploaded', size_bytes = %s, uploaded_at = now()
@@ -237,20 +240,20 @@ def complete_upload(
         (size, file_id),
     )
 
-    # نبدأ القراءة ثم التصنيف ثم الفهرسة بالخلفية، والرد يرجع للشاشة فوراً
-    background.add_task(_process_file, reader, classifier, indexer, file_id)
+    # القراءة ثم التصنيف ثم الفهرسة داخل الطلب نفسه (Vercel يوقف أي شي بعد الرد)
+    _process_file(reader, classifier, indexer, file_id)
     return _get(db, file_id)
 
 
 @router.post("/{file_id}/read", response_model=FileOut, status_code=202)
 def read_again(
     file_id: UUID,
-    background: BackgroundTasks,
     force: bool = False,
     db=Depends(get_db),
     reader=Depends(get_reader),
     classifier=Depends(get_classifier),
     indexer=Depends(get_indexer),
+    budget=Depends(get_budget),
 ):
     """يعيد قراءة الملف. بدون force: يكمّل الصفحات اللي فشلت فقط.
     مع force=true: يمسح الصفحات ويقرأ الملف من الصفر (ويفيد إذا علّقت القراءة)،
@@ -261,6 +264,7 @@ def read_again(
     if row["status"] == "pending_upload":
         raise _err(409, "not_uploaded", "الملف ما انرفع بعد.")
 
+    budget.ensure()   # قبل المسح: لو انتهى الحد ما نضيّع الصفحات المقروءة
     if force:
         db.execute("delete from pages where file_id = %s", (file_id,))
         db.execute("update files set status = 'failed', error = null where id = %s", (file_id,))
@@ -269,7 +273,7 @@ def read_again(
     elif row["status"] not in ("uploaded", "failed"):
         raise _err(409, "already_read", "الملف انقرأ من قبل. استخدمي force=true لإعادة القراءة من الصفر.")
 
-    background.add_task(_process_file, reader, classifier, indexer, file_id, force)
+    _process_file(reader, classifier, indexer, file_id, force)
     return _get(db, file_id)
 
 
@@ -279,6 +283,7 @@ def classify_file(
     force: bool = False,
     db=Depends(get_db),
     classifier=Depends(get_classifier),
+    budget=Depends(get_budget),
 ):
     """يصنّف الملف مباشرة. لو فشل التصنيف الرد 200 والسبب في class_error.
     مع force=true: يعيد التصنيف حتى لو كان يدوياً."""
@@ -290,6 +295,7 @@ def classify_file(
     if row["status"] == "classified" and not force:
         raise _err(409, "already_classified", "الملف مصنّف من قبل. استخدمي force=true لإعادة التصنيف.")
 
+    budget.ensure()
     classifier.process(file_id, force=force)
     return _get(db, file_id)
 
@@ -297,11 +303,11 @@ def classify_file(
 @router.post("/{file_id}/evaluate", response_model=EvaluateOut, status_code=202)
 def evaluate_file(
     file_id: UUID,
-    background: BackgroundTasks,
     db=Depends(get_db),
     evaluator=Depends(get_file_evaluator),
+    budget=Depends(get_budget),
 ):
-    """يقيّم الشروط الناقصة المرتبطة بهذا الملف فقط (بالخلفية). لو ما فيه شروط مرتبطة ما يستدعي OpenAI."""
+    """يقيّم الشروط الناقصة المرتبطة بهذا الملف فقط، ويرجع الرد بعد ما يخلص. لو ما فيه شروط مرتبطة ما يستدعي OpenAI."""
     row = db.execute("select * from files where id = %s", (file_id,)).fetchone()
     if not row:
         raise _err(404, "not_found", "الملف غير موجود.")
@@ -318,8 +324,9 @@ def evaluate_file(
 
     plan = evaluator.plan(db, row)
     if plan["status"] == "started":
+        budget.ensure()
         run_id = evaluator.start(db, file_id, plan["codes"])
-        background.add_task(evaluator.run, run_id, plan["left"])
+        evaluator.run(run_id, plan["left"])
         return {"status": "started", "run_id": run_id, "codes": plan["codes"], "scope": plan["scope"]}
     messages = {"no_match": "ما ارتبط هذا الملف بأي شرط", "duplicate": "هذا الملف مرفوع من قبل",
                 "unclassified": "الملف غير مصنف، فما نقيس عليه أي شرط لين يُراجع تصنيفه", "cost_stopped": STOP_MESSAGE}

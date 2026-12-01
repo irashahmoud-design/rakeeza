@@ -9,6 +9,7 @@ import re
 import threading
 from functools import lru_cache
 
+from .budget import DailyLimitReached, openai_client
 from .config import get_settings
 from .costs import usage_cost
 from .db import connect_db
@@ -95,13 +96,7 @@ class Classifier:
     @property
     def client(self):
         if self._client is None:
-            from openai import OpenAI
-
-            self._client = OpenAI(
-                api_key=self.s.openai_api_key,
-                timeout=self.s.openai_timeout_seconds,
-                max_retries=3,
-            )
+            self._client = openai_client(self.s)
         return self._client
 
     # ------------------------------------------------------------ الدخول
@@ -146,6 +141,8 @@ class Classifier:
             try:
                 self._local.usage = None
                 result = self.classify(build_sample(f["name"], f["kind"], f["page_count"], pages))
+            except DailyLimitReached:
+                return self._set_error(db, file_id, force, "daily_limit")
             except Exception:
                 log.exception("classify call failed: %s", file_id)
                 return self._set_error(db, file_id, force, "classify_failed")

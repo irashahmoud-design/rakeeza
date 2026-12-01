@@ -11,6 +11,7 @@ from functools import lru_cache
 
 from psycopg.types.json import Jsonb
 
+from .budget import DAILY_MESSAGE, DailyLimitReached
 from .config import get_settings
 from .costs import usage_cost
 from .db import connect_db
@@ -158,6 +159,7 @@ class Evaluator:
         todo = [c for c in run["requirement_codes"] if c not in done]
         local = threading.local()      # كل عامل له اتصال خاص
         opened = []
+        daily = threading.Event()      # انتهى الحد اليومي: باقي الشروط تبقى بدون نتيجة
 
         def worker_db():
             con = getattr(local, "con", None)
@@ -167,11 +169,19 @@ class Evaluator:
             return con
 
         def work(code):
+            if daily.is_set():
+                return
             if guard and not guard.start_item():
                 return   # حد التكلفة: الشرط يبقى بدون نتيجة
             costs = []
             try:
                 self.evaluate_one(worker_db(), run_id, by_code[code], costs, guard, **prefer)
+            except DailyLimitReached:
+                daily.set()
+                if costs:   # اللي انصرف على الشرط قبل ما يوقف
+                    worker_db().execute(
+                        "update evaluation_runs set cost_usd = cost_usd + %s where id = %s", (sum(costs), run_id)
+                    )
             except Exception as e:
                 log.warning("evaluation item failed: %s", code, exc_info=True)
                 self._store_error(worker_db(), run_id, code, by_code.get(code), _safe_error(e), sum(costs))
@@ -197,10 +207,13 @@ class Evaluator:
 
         if failed_to_store:
             return self._finish_failed(run_id, f"{failed_to_store} items without result (resume the run)")
+        if daily.is_set() and not run.get("file_id"):
+            return self._finish_failed(run_id, DAILY_MESSAGE)   # تشغيل ناقص، ما نعرضه كأنه مكتمل
+        stopped = "daily_limit" if daily.is_set() else "cost_limit" if guard and guard.stopped else None
         with self.connect() as db:
             db.execute(
                 "update evaluation_runs set status = 'done', finished_at = now(), stopped_reason = %s where id = %s",
-                ("cost_limit" if guard and guard.stopped else None, run_id),
+                (stopped, run_id),
             )
 
     # ------------------------------------------------------------ بند واحد
@@ -257,6 +270,8 @@ class Evaluator:
         page = e["page"]
         try:
             d, usage = self.judge.judge(req, page["file_name"], page["doc_type"], page["text"], e["quote"])
+        except DailyLimitReached:
+            raise
         except Exception:
             log.warning("judge failed: %s", req["code"], exc_info=True)
             e["judge_decision"] = "error"   # تحفّظ: بدون قاضي ما نعتبره يثبت

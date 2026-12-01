@@ -1,7 +1,7 @@
 """قراءة الملف صفحة صفحة وتخزين نص كل صفحة في جدول pages.
 
-reader.process(file_id) هو كل المنطق. هو لا يعرف مين شغّله، فبعدين نبدّل طريقة التشغيل
-(مهمة بالخلفية الحين، وطابور مهام لما ننشر على فيرسل) بدون ما نغيّر شي هنا.
+reader.process(file_id) هو كل المنطق. هو لا يعرف مين شغّله، فنقدر نبدّل طريقة التشغيل
+(داخل الطلب نفسه الحين، لأن Vercel يوقف أي شي بعد الرد) بدون ما نغيّر شي هنا.
 
 يقدر يكمل من حيث وقف: لو فشلت صفحتين من 40، إعادة التشغيل تقرأ الصفحتين بس.
 """
@@ -10,6 +10,7 @@ import hashlib
 import logging
 from functools import lru_cache
 
+from .budget import DailyLimitReached
 from .config import get_settings
 from .costs import budget_left, usage_cost
 from .db import connect_db
@@ -135,7 +136,7 @@ class Reader:
             for i in range(0, len(todo), workers * 2):
                 if budget_left(db, file_id, self.s.file_cost_limit, self.s.batch_cost_limit)[0] <= 0:
                     raise ExtractError("cost_limit")
-                futures, cost = {}, 0.0
+                futures, cost, daily = {}, 0.0, False
                 for p in todo[i : i + workers * 2]:
                     try:
                         image = render(p)  # الرسم بالخيط الرئيسي، لأن مكتبة PDF ما تتحمل الخيوط
@@ -148,6 +149,9 @@ class Reader:
                     p = futures[fut]
                     try:
                         text, page_cost = fut.result()
+                    except DailyLimitReached:
+                        daily = True   # الصفحات اللي خلصت تنحفظ، والباقي يكمل بكرة
+                        continue
                     except Exception:
                         log.warning("transcribe failed: page %s", p, exc_info=True)
                         failed.append(p)
@@ -156,6 +160,8 @@ class Reader:
                     self._save_page(db, file_id, p, text, None, "openai")
                 if cost:
                     db.execute("update files set cost_usd = cost_usd + %s where id = %s", (cost, file_id))
+                if daily:
+                    raise ExtractError("daily_limit")
         return sorted(failed)
 
     def _transcribe_page(self, image, page_number) -> tuple[str, float]:

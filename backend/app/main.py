@@ -2,8 +2,9 @@ from pathlib import Path
 
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
+from .budget import DAILY_MESSAGE, DailyLimitReached
 from .config import get_settings
 from .evaluations import dashboard_router
 from .evaluations import router as evaluations_router
@@ -20,6 +21,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(DailyLimitReached)
+def daily_limit(request, exc):
+    return JSONResponse({"detail": {"code": "daily_limit", "message": DAILY_MESSAGE}}, status_code=429)
+
 
 app.include_router(files_router)
 app.include_router(requirements_router)

@@ -7,6 +7,7 @@ import logging
 import re
 from functools import lru_cache
 
+from .budget import DailyLimitReached
 from .config import get_settings
 from .db import connect_db
 from .embeddings import BATCH, MAX_CHARS, Embedder, to_pgvector
@@ -63,6 +64,9 @@ class Indexer:
                 batch = todo[i : i + BATCH]
                 try:
                     vectors = self.embedder.embed([light(p["text"])[:MAX_CHARS] for p in batch])
+                except DailyLimitReached:
+                    log.warning("daily limit, embeddings skipped: %s", file_id)
+                    return
                 except Exception:
                     log.warning("embedding failed: %s", file_id, exc_info=True)
                     continue
