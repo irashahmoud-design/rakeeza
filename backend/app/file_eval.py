@@ -6,6 +6,7 @@
 import logging
 from functools import lru_cache
 
+from .budget import DAILY_MESSAGE
 from .config import get_settings
 from .costs import STOP_MESSAGE, CostGuard, budget_left
 from .dashboard import latest_results
@@ -219,6 +220,7 @@ def build_findings(db, file: dict) -> dict:
     before = run["score_before"] if run and run["score_before"] is not None else score
     after = run["score_after"] if run and run["score_after"] is not None else score
     stopped = bool(run and run["stopped_reason"] == "cost_limit") or file["error"] == "cost_limit"
+    daily = bool(run and run["stopped_reason"] == "daily_limit") or file["error"] == "daily_limit"
     state = run["status"] if run else ("evaluated" if items else "not_evaluated")
     return {
         "file_id": file["id"],
@@ -229,8 +231,8 @@ def build_findings(db, file: dict) -> dict:
         "duplicate": earlier_copy(db, file["content_hash"], file["id"]) is not None,
         "note": TWIN_NOTE if any(t["earlier"] for t in twins) else None,
         "state": state,
-        "stopped": stopped,
-        "message": STOP_MESSAGE if stopped else None,
+        "stopped": stopped or daily,
+        "message": DAILY_MESSAGE if daily else STOP_MESSAGE if stopped else None,
         "errors": run["items_error"] if run else 0,
         "counts": {s: sum(i["status"] == s for i in items) for s in order},
         "conditions": items,

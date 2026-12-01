@@ -3,9 +3,10 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from .budget import get_budget
 from .config import get_settings
 from .dashboard import build_current, build_dashboard, latest_done_run
 from .db import get_db
@@ -114,17 +115,18 @@ def current_dashboard(db=Depends(get_db)):
 
 @router.post("", response_model=EvaluationStarted, status_code=202)
 def start_evaluation(
-    background: BackgroundTasks,
     req: EvaluationRequest | None = None,
     evaluator=Depends(get_evaluator),
+    budget=Depends(get_budget),
 ):
-    """يبدأ تقييم بالخلفية، والرد يرجع للشاشة فوراً."""
+    """يشغّل التقييم داخل الطلب نفسه، والرد يرجع بعد ما يخلص."""
+    budget.ensure()
     req = req or EvaluationRequest()
     try:
         run_id = evaluator.start(req.standards, req.limit, req.codes)
     except KeyError as e:
         raise _err(422, "unknown_codes", f"أكواد غير معروفة أو ميدانية: {e.args[0]}")
-    background.add_task(evaluator.process, run_id)
+    evaluator.process(run_id)
     return {"id": run_id}
 
 

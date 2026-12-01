@@ -5,6 +5,8 @@ import threading
 # دولار لكل مليون توكن (إدخال، إخراج)
 PRICES = {"gpt-5.4": (2.5, 15.0), "gpt-5.4-mini": (0.75, 4.5), "gpt-4.1": (2.0, 8.0), "gpt-4.1-mini": (0.4, 1.6)}
 
+EMBED_PRICES = {"text-embedding-3-small": 0.02, "text-embedding-3-large": 0.13}   # دولار لكل مليون توكن
+
 STOP_MESSAGE = "وقفت لحماية رصيدك"
 ITEM_RESERVE = 0.02   # نحجز للشرط الواحد قبل ما نبدأه، عشان الشغالين بنفس الوقت ما يتجاوزون الحد
 
@@ -26,6 +28,12 @@ def usage_cost(model: str, usage) -> float:
     if known not in PRICES:
         known = max(PRICES, key=lambda m: PRICES[m])
     return estimate_cost(known, *tokens) or 0.0
+
+
+def embedding_cost(model: str, usage) -> float:
+    """تكلفة embeddings. نموذج بسعر غير معروف نحسبه بأغلى سعر عندنا."""
+    tokens = getattr(usage, "total_tokens", 0) or getattr(usage, "prompt_tokens", 0) or 0
+    return tokens * EMBED_PRICES.get(model, max(EMBED_PRICES.values())) / 1_000_000
 
 
 class CostGuard:

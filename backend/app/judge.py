@@ -6,6 +6,7 @@ import json
 from datetime import date
 from functools import lru_cache
 
+from .budget import openai_client
 from .config import get_settings
 from .llm import create_response, is_reasoning_model
 from .reader import _clean
@@ -105,13 +106,7 @@ class Judge:
     @property
     def client(self):
         if self._client is None:
-            from openai import OpenAI
-
-            self._client = OpenAI(
-                api_key=self.s.openai_api_key,
-                timeout=self.s.openai_timeout_seconds,
-                max_retries=3,
-            )
+            self._client = openai_client(self.s)
         return self._client
 
     def judge(self, requirement: dict, file_name: str, doc_type: str | None, page_text: str, quote: str):

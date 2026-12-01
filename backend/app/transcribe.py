@@ -2,6 +2,8 @@
 import base64
 import threading
 
+from .budget import openai_client
+
 PROMPT = """You are a transcription engine. Transcribe ALL the text visible on this document page, exactly as written, in natural reading order (Arabic is right-to-left).
 
 Rules:
@@ -31,13 +33,7 @@ class Transcriber:
     @property
     def client(self):
         if self._client is None:
-            from openai import OpenAI
-
-            self._client = OpenAI(
-                api_key=self.s.openai_api_key,
-                timeout=self.s.openai_timeout_seconds,
-                max_retries=3,
-            )
+            self._client = openai_client(self.s)
         return self._client
 
     def thread_usage(self):

@@ -20,6 +20,7 @@ os.environ["MAX_UPLOAD_MB"] = "1"
 os.environ["OPENAI_API_KEY"] = "test-key"
 os.environ["OPENAI_MODEL"] = "test-model"
 
+from app.budget import get_budget  # noqa: E402
 from app.classify import Classifier, get_classifier  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.db import get_db  # noqa: E402
@@ -91,6 +92,20 @@ class NullIndexer:
 
     def process(self, file_id):
         return {"pages": 0, "embedded": 0}
+
+
+class NullBudget:
+    """الحد اليومي مختبر لحاله في test_budget."""
+
+    def ensure(self):
+        pass
+
+
+@pytest.fixture(autouse=True)
+def _no_daily_limit():
+    app.dependency_overrides[get_budget] = lambda: NullBudget()
+    yield
+    app.dependency_overrides.pop(get_budget, None)
 
 
 def test_connect():
@@ -174,6 +189,7 @@ def client(storage):
         con.execute("drop table if exists pages")
         con.execute("drop table if exists files")
         con.execute("drop table if exists requirement_index")
+        con.execute("drop table if exists openai_daily_spend")
         has_vector = _has_vector(con)
         for sql in sorted(SCHEMA.glob("*.sql")):
             text = sql.read_text(encoding="utf-8")

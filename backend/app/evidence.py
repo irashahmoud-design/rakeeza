@@ -5,6 +5,7 @@
 import json
 from datetime import date
 
+from .budget import openai_client
 from .llm import create_response
 from .reader import _clean
 
@@ -109,13 +110,7 @@ class Extractor:
     @property
     def client(self):
         if self._client is None:
-            from openai import OpenAI
-
-            self._client = OpenAI(
-                api_key=self.s.openai_api_key,
-                timeout=self.s.openai_timeout_seconds,
-                max_retries=3,
-            )
+            self._client = openai_client(self.s)
         return self._client
 
     def extract(self, requirement: dict, pages: list[dict]):

@@ -1,4 +1,5 @@
 """تحويل النصوص إلى متجهات (embeddings) بـOpenAI."""
+from .budget import openai_client
 
 BATCH = 64
 MAX_CHARS = 6000   # نقص النص قبل الإرسال
@@ -16,13 +17,7 @@ class Embedder:
     @property
     def client(self):
         if self._client is None:
-            from openai import OpenAI
-
-            self._client = OpenAI(
-                api_key=self.s.openai_api_key,
-                timeout=self.s.openai_timeout_seconds,
-                max_retries=3,
-            )
+            self._client = openai_client(self.s)
         return self._client
 
     def embed(self, texts: list[str]) -> list[list[float]]:

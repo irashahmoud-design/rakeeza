@@ -1,19 +1,24 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+MAX_FILE_MB = 4   # حد ثابت لاستضافة Vercel، حتى لو MAX_UPLOAD_MB أكبر
+ENV_FILE = Path(__file__).parent.parent / ".env"   # يشتغل من أي مجلد
+
+
 class Settings(BaseSettings):
     """كل الإعدادات تجي من متغيرات البيئة (أو ملف .env محلياً)."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
 
     database_url: str            # رابط Postgres من سوبابيس
     supabase_url: str            # https://<project>.supabase.co
     supabase_service_key: str    # المفتاح السري، للسيرفر فقط ولا يروح للمتصفح
     storage_bucket: str = "association-files"
-    max_upload_mb: int = 50
+    max_upload_mb: int = MAX_FILE_MB
     cors_origins: str = "http://localhost:3000"   # أكثر من واحد؟ افصلي بينهم بفاصلة
 
     # --- الخطوة 2: قراءة الملفات بـOpenAI ---
@@ -47,6 +52,11 @@ class Settings(BaseSettings):
     # --- الخطوة 16: حارس التكلفة (دولار) ---
     file_cost_limit: float = 0.40      # قراءة الملف وتصنيفه وتقييمه
     batch_cost_limit: float = 1.00     # دفعة الرفع كلها
+    daily_budget_usd: float = 2.0      # كل استدعاءات OpenAI في اليوم (توقيت الرياض)
+
+    @property
+    def upload_limit_mb(self) -> int:
+        return min(self.max_upload_mb, MAX_FILE_MB)
 
 
 @lru_cache
