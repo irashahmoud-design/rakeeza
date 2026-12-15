@@ -2,6 +2,8 @@
 
 # Rakeeza (ركيزة): AI Governance Assistant for Saudi Non-Profits
 
+**2nd place, TECH5 Hackathon.**
+
 Rakeeza reads a non-profit's documents, finds the evidence for each requirement of the national governance standard, quotes it word for word, checks the quote really exists, and has a second model confirm it proves the requirement. The result is a governance score and a clear list of what is still missing.
 
 ## The idea
