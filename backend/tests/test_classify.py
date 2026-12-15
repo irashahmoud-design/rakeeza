@@ -282,6 +282,8 @@ def test_invalid_manual_combinations(client, read_file):
 
 # ---------------------------------------------------------------- قواعد النقاط
 def test_conflicts_and_unknown(client, read_file, make_classifier):
+    # الملف يتقرأ قبل تفعيل المصنِّف، لأن الرفع صار يقرأ ويصنّف داخل نفس الطلب
+    fid = read_file()
     use_classifier(make_classifier(FakeOpenAI().client))
     assert classify(client, UNKNOWN).status_code == 404
     assert patch(client, UNKNOWN, "governance").status_code == 404
@@ -291,7 +293,6 @@ def test_conflicts_and_unknown(client, read_file, make_classifier):
               patch(client, d["file"]["id"], "governance")):
         assert r.status_code == 409 and r.json()["detail"]["code"] == "not_read"
 
-    fid = read_file()
     assert classify(client, fid).status_code == 200
     r = classify(client, fid)
     assert r.status_code == 409 and r.json()["detail"]["code"] == "already_classified"
