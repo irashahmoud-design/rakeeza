@@ -1,10 +1,10 @@
-"""يشغّل استخراج الأدلة على الشروط المكتبية ويكتب تقريراً (ما يحتاج سيرفر).
+"""Run evidence extraction on the desk requirements and write a report (no server needed).
 
-من مجلد backend:
+From backend/:
   python -m scripts.run_evaluation [--standard S1|S2|S3] [--limit N] [--resume RUN_ID] [--workers 4]
-  python -m scripts.run_evaluation --codes S1-P01-C1,S1-P02-C1      بنود محددة (يتجاهل --standard و--limit)
+  python -m scripts.run_evaluation --codes S1-P01-C1,S1-P02-C1      specific requirements (ignores --standard and --limit)
 
-التقرير: reports/evaluation_report.md، ومع --codes: reports/codes_report.md (المجلد مو داخل git)
+Report: reports/evaluation_report.md, or reports/codes_report.md with --codes (reports/ is not tracked)
 """
 import argparse
 import pathlib
@@ -23,7 +23,7 @@ ap.add_argument("--codes", help="أكواد بنود مفصولة بفواصل")
 args = ap.parse_args()
 
 REPORT = pathlib.Path(__file__).parent.parent / "reports" / ("codes_report.md" if args.codes else "evaluation_report.md")
-PREVIOUS_RUN = "e4c6f381-2fda-4464-9f56-e91655320c6f"   # التشغيل قبل القاضي، للمقارنة
+PREVIOUS_RUN = "e4c6f381-2fda-4464-9f56-e91655320c6f"   # Run before the judge, for comparison
 DECISIONS = ("satisfies", "partial", "does_not_satisfy", "error")
 STATUSES = ("evidence_found", "partial", "no_evidence", "error")
 
@@ -55,7 +55,7 @@ with evaluator.connect() as db:
            where e.run_id = %s order by e.id""",
         (run_id,),
     ).fetchall()
-    # نقارن نفس البنود فقط (لو التشغيل محدود بـ limit)
+    # Compare the same requirements only (if the run is limited)
     previous = db.execute(
         "select requirement_code, status from requirement_results where run_id = %s and requirement_code = any(%s)",
         (PREVIOUS_RUN, [r["requirement_code"] for r in results]),
@@ -70,7 +70,7 @@ def cell(x, limit=None) -> str:
     return (x[:limit] if limit else x).replace("|", "\\|").replace("\n", " ").replace("\r", " ")
 
 
-# ------------------------------------------------------------ الملخص
+# ------------------------------------------------------------ summary
 summary = ["| standard | " + " | ".join(STATUSES) + " | total |", "|---|" + "---|" * (len(STATUSES) + 1)]
 for std in sorted({r["standard_code"] or "-" for r in results}) + ["all"]:
     rows = [r for r in results if std == "all" or (r["standard_code"] or "-") == std]
@@ -105,7 +105,7 @@ summary += [
 for s in STATUSES[:3]:
     summary.append(f"| {s} | {sum(p['status'] == s for p in previous)} | {sum(r['status'] == s for r in results)} |")
 
-# ------------------------------------------------------------ التقرير
+# ------------------------------------------------------------ report
 lines = ["# Evaluation report", "", f"- run id: {run_id}", f"- model: {run['model']}", "", "## Summary", "", *summary, "",
          "## Requirements with evidence", "", "| code | status | kind | final_kind | verified | file | page | quote |",
          "|---|---|---|---|---|---|---|---|"]

@@ -71,7 +71,7 @@ def test_model_fallback_and_reasoning():
     call(make(reply(), seen=seen, judge_model="gpt-5.4", judge_reasoning_effort="low"))
     body = seen[0][1]
     assert body["reasoning"] == {"effort": "low"} and "temperature" not in body and body["max_output_tokens"] == 2000
-    call(make(reply(), seen=seen, openai_reasoning_effort="high"))   # حق القارئ والاستخراج، ما يخص القاضي
+    call(make(reply(), seen=seen, openai_reasoning_effort="high"))   # Belongs to the reader and extraction, not the judge
     assert "reasoning" not in seen[1][1]
 
 
@@ -128,7 +128,7 @@ def test_extraction_prompt_is_strict():
         assert "A document about an earlier year does not satisfy a requirement about the current year." in prompt
 
 
-# ---------------------------------------------------------------- حذف الصفحات المكررة
+# ---------------------------------------------------------------- duplicate page removal
 def page(i, text):
     return {"page_id": i, "text": text}
 

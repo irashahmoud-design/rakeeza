@@ -1,7 +1,7 @@
-"""يولّد 4 ملفات Word تجريبية واضحة الأدلة (كلها وهمية، وأسماؤها تبدأ بـ TEST_).
+"""Generate 4 synthetic Word files with clear evidence (all fictional, names start with TEST_).
 
-التشغيل (من مجلد backend):  python -m scripts.make_clear_docs [مجلد]
-بدون مجلد: reports/test_docs (مو داخل git). بعد التوليد يفتح كل ملف من جديد ويتأكد إن نصه مطابق حرفياً.
+Run from backend/:  python -m scripts.make_clear_docs [folder]
+Default folder: reports/test_docs (not tracked). Each file is reopened after generation to confirm its text matches exactly.
 """
 import pathlib
 import sys
@@ -14,7 +14,7 @@ from docx.shared import Pt
 OUT = pathlib.Path(__file__).parent.parent / "reports" / "test_docs"
 FONT = "Arial"
 
-# أول سطر العنوان (غامق 16)، و"## " عنوان فرعي (غامق 14)، و"- " فقرة عادية (13). العلامات ما تدخل في النص.
+# First line is the title (bold 16), "## " a subheading (bold 14), "- " a normal paragraph (13). Markers are not part of the text.
 DOCS = {
     "TEST_اللائحة_الأساسية_المحدثة.docx": """اللائحة الأساسية لجمعية الأمل الخيرية (وثيقة اختبار وهمية)
 ## المادة (1): الاعتماد
@@ -73,7 +73,7 @@ DOCS = {
 
 
 def parse(text: str) -> list[tuple[str, int, bool]]:
-    """(نص الفقرة، الحجم، غامق؟) لكل سطر."""
+    """(Paragraph text, size, bold?) for each line."""
     out = []
     for i, line in enumerate(text.splitlines()):
         if i == 0:
@@ -90,7 +90,7 @@ def add_paragraph(doc, text: str, size: int, bold: bool) -> None:
     ppr = p._p.get_or_add_pPr()
     ppr.append(OxmlElement("w:bidi"))
     jc = OxmlElement("w:jc")
-    jc.set(qn("w:val"), "left")   # في فقرات bidi المحاذاة معكوسة: left تظهر على اليمين في Word
+    jc.set(qn("w:val"), "left")   # In bidi paragraphs alignment is mirrored: left shows on the right in Word
     ppr.append(jc)
     run = p.add_run(text)
     run.bold, run.font.size, run.font.name = bold, Pt(size), FONT
@@ -98,7 +98,7 @@ def add_paragraph(doc, text: str, size: int, bold: bool) -> None:
     rpr.rFonts.set(qn("w:cs"), FONT)
     if bold:
         rpr.append(OxmlElement("w:bCs"))
-    size_cs = OxmlElement("w:szCs")   # حجم الخط للنص العربي
+    size_cs = OxmlElement("w:szCs")   # Font size for Arabic text
     size_cs.set(qn("w:val"), str(size * 2))
     rpr.append(size_cs)
     rpr.append(OxmlElement("w:rtl"))
@@ -117,7 +117,7 @@ def make(folder: pathlib.Path) -> list[pathlib.Path]:
 
 
 def verify(path: pathlib.Path) -> None:
-    """يفتح الملف من جديد ويتأكد إن نص كل فقرة مطابق حرفياً."""
+    """Reopen the file and confirm every paragraph's text matches exactly."""
     got = [p.text for p in Document(path).paragraphs]
     want = [t for t, _, _ in parse(DOCS[path.name])]
     if got != want:

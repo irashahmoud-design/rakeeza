@@ -19,7 +19,7 @@ def row(expected, decisions, **over):
             "output_tokens": 2, **over}
 
 
-# ---------------------------------------------------------------- الحالات
+# ---------------------------------------------------------------- cases
 def test_case_quotes_are_in_their_pages():
     cases = get_cases()
     assert len(cases) == 15 and len({c["id"] for c in cases}) == 15
@@ -33,7 +33,7 @@ def test_case_quotes_are_in_their_pages():
 
 def test_case_quotes_fit_their_scenario():
     cases = {c["id"]: c for c in get_cases()}
-    assert "6. تنفيذ قرارات الجمعية العمومية" in cases["a"]["quote"]       # كل الاختصاصات
+    assert "6. تنفيذ قرارات الجمعية العمومية" in cases["a"]["quote"]       # All specialties
     for word in ("رئيساً ونائباً للرئيس ومشرفاً مالياً", "يختص نائب الرئيس", "يختص المشرف المالي"):
         assert word in cases["b1"]["quote"]
     assert "1445/03/15هـ" in cases["c"]["quote"] and "إقرار الميزانية" in cases["d"]["quote"]
@@ -51,7 +51,7 @@ def test_new_cases_use_different_wording():
     assert "2026/03/15" in cases["i"]["quote"]
 
 
-# ---------------------------------------------------------------- الحساب
+# ---------------------------------------------------------------- accounting
 def test_by_expected_and_leaks():
     rows = [row("satisfies", ["satisfies", "partial"], case="a"), row("not_satisfies", ["partial", "satisfies"], case="d"),
             row("not_satisfies", ["error", "partial"], case="e"), row("either", ["satisfies"], case="c")]
@@ -93,7 +93,7 @@ def test_cost_estimate():
     assert PRICES == {"gpt-5.4": (2.5, 15.0), "gpt-5.4-mini": (0.75, 4.5), "gpt-4.1": (2.0, 8.0), "gpt-4.1-mini": (0.4, 1.6)}
     assert MAX_COST == 1.5
     assert estimate_cost("gpt-4.1", 1_000_000, 500_000) == 6.0
-    assert estimate_cost("gpt-5.5", 10, 10) is None          # ما له سعر، فما يشتغل
+    assert estimate_cost("gpt-5.5", 10, 10) is None          # No known price, so it does not run
     data = {"a": {"model": "gpt-4.1-mini", "rows": [row("either", [], input_tokens=1_000_000, output_tokens=0)]},
             "b": {"model": "gpt-5.5", "rows": [row("either", [])]}}
     assert model_cost(data["a"]) == 0.4 and model_cost(data["b"]) is None and total_cost(data) == 0.4

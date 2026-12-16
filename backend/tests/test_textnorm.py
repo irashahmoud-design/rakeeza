@@ -8,7 +8,7 @@ def test_light_converts_both_arabic_digit_sets():
 
 def test_light_removes_direction_marks_and_unifies_shapes():
     assert light("‏مجلس‫ ⁦الإدارة⁩﻿؜‍") == "مجلس الإدارة"
-    assert light("ﻻ") == "لا"  # شكل العرض يصير حرفين عاديين
+    assert light("ﻻ") == "لا"  # Presentation form becomes two plain letters
 
 
 def test_light_keeps_tashkeel_and_handles_empty():
@@ -34,14 +34,14 @@ def test_search_text_strips_prefixes():
 
 
 def test_search_text_keeps_short_words():
-    assert search_text("الله") == "الله"      # يبقى حرفين بس بعد (ال)
+    assert search_text("الله") == "الله"      # Only two letters remain after the article
     assert search_text("والد") == "والد"
-    assert search_text("المال") == "مال"      # بقي 3 حروف
+    assert search_text("المال") == "مال"      # Three letters remain
 
 
 def test_query_tokens_drop_stop_words_and_short_words():
     assert query_tokens("هل تم اعتماد الميزانية من مجلس الإدارة و ب على ذلك") == ["اعتماد", "ميزانيه", "مجلس", "اداره", "موازنه"]
-    assert "علي" in STOP_WORDS and "الي" in STOP_WORDS  # نفس التطبيع على القائمة
+    assert "علي" in STOP_WORDS and "الي" in STOP_WORDS  # Same normalization on the list
 
 
 def test_query_tokens_unique_in_first_seen_order():
@@ -59,14 +59,14 @@ def test_synonyms_are_added_after_original_words():
     assert query_tokens("اعتماد الموازنة") == ["اعتماد", "موازنه", "ميزانيه"]
     assert query_tokens("اعتماد الميزانية") == ["اعتماد", "ميزانيه", "موازنه"]
     assert query_tokens("المراجع الخارجي") == ["مراجع", "خارجي", "مدقق", "محاسب"]
-    assert query_tokens("الميزانية والموازنة") == ["ميزانيه", "موازنه"]  # بدون تكرار
+    assert query_tokens("الميزانية والموازنة") == ["ميزانيه", "موازنه"]  # No duplicates
 
 
 def test_synonyms_total_limit():
     text = "ميزانية مدقق قوائم لائحة عمومية " + " ".join(f"كلمة{i}" for i in range(60))
     tokens = query_tokens(text)
-    assert len(tokens) == 30 and "كلمه19" in tokens and "كلمه20" not in tokens  # 25 أصلية
-    assert tokens[25:] == ["موازنه", "مراجع", "محاسب", "بيانات", "نظام"]  # والمرادفات بعدها حتى 30
+    assert len(tokens) == 30 and "كلمه19" in tokens and "كلمه20" not in tokens  # 25 original words
+    assert tokens[25:] == ["موازنه", "مراجع", "محاسب", "بيانات", "نظام"]  # Then synonyms, up to 30
 
 
 def test_query_tokens_are_safe_for_tsquery():

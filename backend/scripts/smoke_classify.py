@@ -1,8 +1,8 @@
-"""تجربة حقيقية للتصنيف (السيرفر لازم يكون شغّال).
+"""Live classification check (the server must be running).
 
-من مجلد backend:
-  python -m scripts.smoke_classify              يصنّف كل ملف حالته read
-  python -m scripts.smoke_classify <id> <id>    يصنّف هذي الملفات بس
+From backend/:
+  python -m scripts.smoke_classify              classify every file with status read
+  python -m scripts.smoke_classify <id> <id>    classify only these files
 """
 import sys
 

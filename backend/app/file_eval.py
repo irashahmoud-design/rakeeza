@@ -1,7 +1,8 @@
-"""الخطوة 16: الشروط المرتبطة بملف واحد، وتقييمها، ونتيجة الملف (وش أثبت).
+"""Requirements linked to one file, their evaluation, and the file result (what it proves).
 
-قاعدة الربط: الشرط ناقص (مو evidence_found)، والملف ضمن مرشحيه الثمانية، وله صفحة في أول 3 بالبحث النصي
-أو بالمعنى، وتشابهها بالمعنى 0.42 أو أكثر. الترتيب بقوة التطابق (RRF بدون تعزيز المصدر)، وبحد 30 شرط.
+Link rule: the requirement is unmet (not evidence_found), the file is among its 8 candidates, has a page in the
+top 3 of full-text or vector search, and a similarity of at least 0.42. Ordered by match strength
+(RRF without the source boost), capped at 30 requirements.
 """
 import logging
 from functools import lru_cache
@@ -22,14 +23,15 @@ TOP_RANK = 3
 MIN_SIMILARITY = 0.42
 TYPE_LABEL = {"governance": "حوكمة", "financial": "مالي"}
 TWIN_NOTE = "(النسخة المطابقة مرفوعة قبل)"
-MIN_TWIN_CHARS = 30   # أقل من كذا ما نقارن النص (الملفات شبه الفاضية تتشابه)
+MIN_TWIN_CHARS = 30   # Below this, text is not compared (near-empty files look alike)
 STATUS_LABEL = {"evidence_found": "مثبت", "partial": "مذكور فقط", "no_evidence": "لا يوجد دليل"}
 
 
-# ---------------------------------------------------------------- اختيار الشروط (دوال نقية)
+# ---------------------------------------------------------------- requirement selection (pure functions)
 def match_strength(m: dict) -> float | None:
-    """قوة تطابق الملف مع شرط، أو None لو مو مرتبط.
-    m: {in_top: ضمن المرشحين، fts_rank وvec_rank: أفضل رتبة لصفحاته (أو None)، similarity: أعلى تشابه (أو None)}"""
+    """Match strength between a file and a requirement, or None if unlinked.
+    m: {in_top, fts_rank and vec_rank: best rank of its pages (or None), similarity: highest similarity (or None)}
+    """
     if not m["in_top"]:
         return None
     ranks = [r for r in (m["fts_rank"], m["vec_rank"]) if r is not None]
@@ -41,7 +43,7 @@ def match_strength(m: dict) -> float | None:
 
 
 def select_conditions(matches: dict[str, dict], statuses: dict[str, str], limit: int = MAX_CONDITIONS) -> list[str]:
-    """أكواد الشروط المرتبطة الناقصة، الأقوى أولاً."""
+    """Codes of linked unmet requirements, strongest first."""
     found = []
     for code, m in matches.items():
         if statuses.get(code) == MET:
@@ -52,9 +54,9 @@ def select_conditions(matches: dict[str, dict], statuses: dict[str, str], limit:
     return [code for _, _, code in sorted(found)[:limit]]
 
 
-# ---------------------------------------------------------------- نتيجة شرط من ناحية ملف (دوال نقية)
+# ---------------------------------------------------------------- requirement result from one file's side (pure functions)
 def literal_evidence(e: dict, pages: dict[int, str]) -> str | None:
-    """المقطع الحرفي من صفحة الملف اللي يقابل الاقتباس المتحقق منه، أو None (فما نعرضه)."""
+    """Exact passage on the file's page matching the verified quote, or None (not shown)."""
     text = pages.get(e["page_number"], "")
     if e["verified"] not in ("exact", "approx") or verify_quote(e["quote"], text)[0] == "none":
         return None
@@ -62,7 +64,7 @@ def literal_evidence(e: dict, pages: dict[int, str]) -> str | None:
 
 
 def file_condition(status: str, items: list[dict], pages: dict[int, str]) -> dict:
-    """حالة الشرط من ناحية هذا الملف. status: حالة الشرط في التشغيل، وitems: أدلة هذا الملف فقط له."""
+    """Requirement status from this file's side. status: requirement status in the run; items: this file's evidence only."""
     best = None
     for e in items:
         quote = literal_evidence(e, pages)
@@ -78,7 +80,7 @@ def file_condition(status: str, items: list[dict], pages: dict[int, str]) -> dic
             "proved_by_other": not ok and status == MET}
 
 
-# ---------------------------------------------------------------- من القاعدة
+# ---------------------------------------------------------------- database
 def current_statuses(db) -> dict[str, str]:
     rows = db.execute(
         """select x.requirement_code, x.status, x.run_id, r.started_at
@@ -92,8 +94,9 @@ def current_score(db) -> float:
 
 
 def find_twins(db, file_id) -> list[dict]:
-    """الملفات المقروءة اللي محتواها نفس هذا الملف: نفس البصمة، أو نفس نص كل الصفحات بعد التطبيع (norm_text).
-    لكل واحد: {id, content_hash, earlier: مرفوع قبل هذا الملف}."""
+    """Read files with the same content as this one: same hash, or same normalized text on every page.
+    Each: {id, content_hash, earlier: uploaded before this file}.
+    """
     return db.execute(
         """with fp as (
              select file_id, md5(string_agg(norm_text, chr(10) order by page_number)) as fingerprint,
@@ -111,8 +114,9 @@ def find_twins(db, file_id) -> list[dict]:
 
 
 def earlier_copy(db, content_hash: str | None, file_id=None):
-    """أقدم ملف مقروء بنفس المحتوى (غير هذا الملف، وأقدم منه)، أو None.
-    الملف القديم بلا بصمة نقارن نصه المقروء (يحتاج file_id، يعني بعد القراءة)."""
+    """Oldest read file with the same content (other than this one, and older), or None.
+    Older files without a hash are compared by their read text (needs file_id, so only after reading).
+    """
     found = _same_hash(db, content_hash, file_id) if content_hash else None
     if found or file_id is None:
         return found
@@ -138,7 +142,7 @@ class FileEvaluator:
         self.evaluator = evaluator
 
     def plan(self, db, file: dict) -> dict:
-        """وش نقيّم لهذا الملف؟ ما يستدعي OpenAI أبداً."""
+        """What to evaluate for this file. Never calls OpenAI."""
         if file["primary_category"] == "other":
             return {"status": "unclassified", "codes": []}
         original = earlier_copy(db, file["content_hash"], file["id"])
@@ -155,7 +159,7 @@ class FileEvaluator:
         return self.evaluator.start(codes=codes, file_id=file_id, score_before=current_score(db))
 
     def run(self, run_id, limit: float) -> None:
-        """يشغّل التقييم بحد تكلفة، ثم يسجّل الدرجة بعده. ما يرفع أخطاء."""
+        """Run the evaluation under a cost limit, then record the score. Never raises."""
         self.evaluator.process(run_id, guard=CostGuard(limit))
         try:
             with self.evaluator.connect() as db:
@@ -170,7 +174,7 @@ def get_file_evaluator() -> FileEvaluator:
 
 
 def build_findings(db, file: dict) -> dict:
-    """نتيجة ملف واحد: شروط آخر تشغيل خاص به، ومعها أي شرط له فيه دليل متحقق منه في آخر نتائج الشروط."""
+    """Result for one file: requirements of its latest file run, plus any requirement it has verified evidence for in the latest results."""
     texts = {c["code"]: c for c in conditions()}
     twins = find_twins(db, file["id"])
     run = db.execute(
@@ -190,7 +194,7 @@ def build_findings(db, file: dict) -> dict:
     evidence = db.execute(
         """select run_id, requirement_code, page_number, quote, kind, final_kind, verified, judge_reason
            from evidence where file_id = any(%s) and verified in ('exact', 'approx') order by id""",
-        ([file["id"], *(t["id"] for t in twins)],),   # النسخة المطابقة أدلتها أدلة هذا الملف (والاقتباس ينفحص في صفحته هو)
+        ([file["id"], *(t["id"] for t in twins)],),   # The identical copy's evidence counts as this file's (the quote is checked on its own page)
     ).fetchall()
     pages = {
         p["page_number"]: p["text"]
@@ -200,7 +204,7 @@ def build_findings(db, file: dict) -> dict:
     for e in evidence:
         by_key.setdefault((e["requirement_code"], e["run_id"]), []).append(e)
 
-    results = dict(own)   # كود -> (الحالة، التشغيل)
+    results = dict(own)   # code -> (status, run)
     for code, r in latest.items():
         if code not in results and (code, r["run_id"]) in by_key:
             results[code] = (r["status"], r["run_id"])
@@ -210,7 +214,7 @@ def build_findings(db, file: dict) -> dict:
             continue
         c = file_condition(status, by_key.get((code, run_id), []), pages)
         if code not in own and c["status"] == "no_evidence":
-            continue   # ما بقي له اقتباس صالح، وهو مو من تشغيل هذا الملف
+            continue   # No valid quote left, and not from this file's run
         items.append({"code": code, "text": texts[code]["text"], "standard_code": texts[code]["standard_code"],
                       "status_label": STATUS_LABEL[c["status"]], **c})
     order = {"evidence_found": 0, "partial": 1, "no_evidence": 2}

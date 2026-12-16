@@ -1,4 +1,4 @@
-"""الحد اليومي لصرف OpenAI وحد حجم الملف (بدون OpenAI حقيقي، بتكلفة وهمية)."""
+"""Daily OpenAI spend limit and file size limit (no real OpenAI, fake cost)."""
 import concurrent.futures as cf
 import io
 import pathlib
@@ -27,7 +27,7 @@ FID = "00000000-0000-0000-0000-00000000000f"
 
 
 class FakeOpenAIClient:
-    """كل استدعاء له تكلفة وهمية معروفة (gpt-4.1: مليون توكن إدخال = 2 دولار)."""
+    """Every call has a known fake cost (gpt-4.1: 1M input tokens = $2)."""
 
     def __init__(self, input_tokens=100_000, error=None):
         self.calls = 0
@@ -44,7 +44,7 @@ class FakeOpenAIClient:
 
 
 class FakeBudget(DailyBudget):
-    """نفس المنطق بجدول في الذاكرة."""
+    """Same logic with an in-memory table."""
 
     def __init__(self, limit, usd=0.0):
         super().__init__(None, limit)
@@ -63,13 +63,13 @@ class FakeBudget(DailyBudget):
         self.usd += actual - reserved
 
 
-# ---------------------------------------------------------------- الحساب (بدون قاعدة)
+# ---------------------------------------------------------------- accounting (no database)
 def test_default_limit_is_two_dollars():
     assert Settings.model_fields["daily_budget_usd"].default == 2.0
 
 
 def test_spend_stops_calls_at_the_limit():
-    fake, b = FakeOpenAIClient(), FakeBudget(1.0)      # كل استدعاء 0.20
+    fake, b = FakeOpenAIClient(), FakeBudget(1.0)      # Each call costs 0.20
     client = GuardedOpenAI(fake, b)
     n = 0
     with pytest.raises(DailyLimitReached, match=DAILY_MESSAGE):
@@ -79,7 +79,7 @@ def test_spend_stops_calls_at_the_limit():
     assert n == fake.calls == 5 and b.usd == pytest.approx(1.0)
     with pytest.raises(DailyLimitReached):
         client.embeddings.create(model="text-embedding-3-small")
-    assert fake.calls == 5                             # ما وصلنا OpenAI
+    assert fake.calls == 5                             # Never reached OpenAI
 
 
 def test_embeddings_count_too():
@@ -95,10 +95,10 @@ def test_failed_calls():
     b = FakeBudget(1.0)
     with pytest.raises(RuntimeError):
         GuardedOpenAI(FakeOpenAIClient(error=rejected), b).responses.create(model="gpt-4.1")
-    assert b.usd == pytest.approx(0)                   # رفضه الـAPI: ما انحسب شي
+    assert b.usd == pytest.approx(0)                   # Rejected by the API: nothing billed
     with pytest.raises(TimeoutError):
         GuardedOpenAI(FakeOpenAIClient(error=TimeoutError()), b).responses.create(model="gpt-4.1")
-    assert b.usd == pytest.approx(B.RESERVE_USD)       # ممكن انحسب: يبقى الحجز
+    assert b.usd == pytest.approx(B.RESERVE_USD)       # May have been billed: the reservation stays
 
 
 def test_database_down_means_no_openai_call():
@@ -126,7 +126,7 @@ def test_every_openai_client_is_guarded():
     assert [p.name for p in sources] == ["budget.py"]
 
 
-# ---------------------------------------------------------------- النقاط (بدون قاعدة)
+# ---------------------------------------------------------------- endpoints (no database)
 @pytest.fixture
 def spent_api():
     app.dependency_overrides[B.get_budget] = lambda: FakeBudget(2.0, usd=2.0)
@@ -155,7 +155,7 @@ def test_file_over_4mb_is_rejected_even_if_env_allows_more(spent_api, monkeypatc
     assert "أكبر من 4 ميجا" in r.json()["detail"]["message"]
     monkeypatch.setattr("app.files.earlier_copy", lambda *a: None)
     r = spent_api.post("/api/files/upload-url", json={"filename": "a.pdf", "size": 4 * 1024 * 1024})
-    assert r.status_code == 429                        # 4 ميجا بالضبط مقبولة (وقفها الحد اليومي بعدها)
+    assert r.status_code == 429                        # Exactly 4 MB is accepted (then the daily limit stops it)
 
 
 def test_ui_checks_size_before_upload_and_uses_relative_urls():
@@ -165,7 +165,7 @@ def test_ui_checks_size_before_upload_and_uses_relative_urls():
     assert DAILY_MESSAGE in html
 
 
-# ---------------------------------------------------------------- مع قاعدة الاختبار
+# ---------------------------------------------------------------- with the test database
 def spend_today(usd):
     with connect() as db:
         db.execute("delete from openai_daily_spend")
@@ -178,7 +178,7 @@ def test_budget_in_database(client):
     b = DailyBudget(connect, 1.0)
     assert b.spent() == 0
     b.ensure()
-    fake = FakeOpenAIClient()                          # 0.20 للاستدعاء
+    fake = FakeOpenAIClient()                          # 0.20 per call
     guarded = GuardedOpenAI(fake, b)
     for _ in range(5):
         guarded.responses.create(model="gpt-4.1")
@@ -188,12 +188,12 @@ def test_budget_in_database(client):
     with pytest.raises(DailyLimitReached):
         b.ensure()
     assert fake.calls == 5
-    with connect() as db:                              # يوم جديد: الحد يبدأ من الصفر
+    with connect() as db:                              # New day: the limit starts from zero
         db.execute("update openai_daily_spend set day = day - 1")
     b.ensure()
     assert b.spent() == 0
     with pytest.raises(DailyLimitReached):
-        DailyBudget(connect, 0).reserve(0.05)          # حد صفر يوقف أول استدعاء في اليوم
+        DailyBudget(connect, 0).reserve(0.05)          # A zero limit blocks the first call of the day
 
 
 def test_parallel_reservations_never_pass_the_limit(client):
@@ -239,7 +239,7 @@ def test_evaluation_stops_in_the_middle(make_evaluator):  # noqa: F811
     e.process(run_id, workers=1)
     r = run_row(run_id)
     assert (r["status"], r["error"], r["items_done"], r["items_error"]) == ("failed", DAILY_MESSAGE, 1, 0)
-    run_id = e.start(codes=codes, file_id=FID)         # تشغيل خاص بملف: نرجّع اللي خلص
+    run_id = e.start(codes=codes, file_id=FID)         # File-scoped run: returns what finished
     e.process(run_id, workers=1)
     r = run_row(run_id)
     assert (r["status"], r["stopped_reason"], r["items_done"]) == ("done", "daily_limit", 1)

@@ -1,7 +1,7 @@
-"""يحسب بصمة المحتوى (sha256) للملفات المرفوعة قبل الخطوة 16، عشان كشف المكرر يعرفها.
+"""Compute the content hash (sha256) of files uploaded before duplicate detection existed.
 
-التشغيل (من مجلد backend):  python -m scripts.backfill_hashes
-ينزّل الملف من المخزن ويكتب content_hash فقط. ما يستدعي OpenAI ولا يحذف شي، وآمن تعيدين تشغيله.
+Run from backend/:  python -m scripts.backfill_hashes
+Downloads each file from storage and writes content_hash only. No OpenAI calls, no deletes; idempotent.
 """
 import hashlib
 

@@ -1,7 +1,7 @@
-"""ينشئ 5 ملفات Word تجريبية لاختبار القاضي (دليل صحيح، ودليل ضعيف، ودليل صحيح بصياغة مختلفة).
+"""Create 5 synthetic Word files to test the judge (valid evidence, weak evidence, and valid evidence reworded).
 
-التشغيل (من مجلد backend):  python -m scripts.make_test_docs <مجلد>
-كل ملف اسمه يبدأ بـ TEST_ وأول سطر فيه أنه وثيقة تجريبية.
+Run from backend/:  python -m scripts.make_test_docs <folder>
+Every file name starts with TEST_ and its first line says it is a test document.
 """
 import pathlib
 import sys
@@ -87,7 +87,7 @@ DOCS = {
 
 
 def page_text(name: str) -> str:
-    """نص الملف كما يقرأه النظام (الأسطر غير الفاضية، وأولها تنبيه أنه تجريبي)."""
+    """File text as the system reads it (non-empty lines, the first being the test notice)."""
     return "\n".join(x for x in [HEADER, *DOCS[name].splitlines()] if x.strip())
 
 

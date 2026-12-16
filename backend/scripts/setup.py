@@ -1,7 +1,7 @@
-"""تجهيز سوبابيس مرة وحدة: ينشئ الجداول ومخزن الملفات.
+"""One-time Supabase setup: creates the tables and the storage bucket.
 
-التشغيل (من مجلد backend):  python -m scripts.setup
-آمن تعيدين تشغيله، ما يكرر شي.
+Run from backend/:  python -m scripts.setup
+Idempotent.
 """
 import pathlib
 import sys
@@ -24,7 +24,7 @@ try:
     client.storage.create_bucket(s.storage_bucket, options={"public": False})
     print("أنشأت مخزن الملفات:", s.storage_bucket)
 except Exception as create_error:
-    # ممكن المخزن موجود من قبل، فنتأكد بدل ما نفترض
+    # The bucket may already exist, so check instead of assuming
     try:
         client.storage.get_bucket(s.storage_bucket)
     except Exception as get_error:

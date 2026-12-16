@@ -1,12 +1,12 @@
-"""قياس القاضي: دقته وثبات قراره لكل نموذج (بدون استخراج وبدون كتابة في القاعدة). له تكلفة.
+"""Judge benchmark: accuracy and decision stability per model (no extraction, no database writes). Costs money.
 
-من مجلد backend:
+From backend/:
   python -m scripts.judge_bench --models gpt-4.1-mini,gpt-4.1 --repeats 3
   JUDGE_REASONING_EFFORT=low python -m scripts.judge_bench --models gpt-5.4 --repeats 3 --append
 
---append يضيف على نتائج سابقة (reports/judge_bench.json) وما يعيد نموذج خلص. التقرير: reports/judge_bench.md
---strictness strict,balanced: يقارن مستويات الصرامة (نتائجه في reports/judge_strictness.json و.md).
-حارس التكلفة: بعد كل نموذج نحسب تكلفته، ونوقف لو تجاوز المجموع MAX_COST. والنموذج اللي ما له سعر هنا ما يشتغل.
+--append adds to earlier results (reports/judge_bench.json) and skips finished models. Report: reports/judge_bench.md
+--strictness strict,balanced compares strictness levels (reports/judge_strictness.json and .md).
+Cost guard: each model's cost is added after it runs; stops if the total exceeds MAX_COST. Models without a known price are skipped.
 """
 import argparse
 import concurrent.futures as cf
@@ -19,20 +19,20 @@ from app.costs import PRICES, estimate_cost
 
 REPORTS = pathlib.Path(__file__).parent.parent / "reports"
 MAX_CALLS = 400
-MAX_COST = 1.5   # دولار
+MAX_COST = 1.5   # USD
 ERROR = "error"
 
 
-# ---------------------------------------------------------------- حسابات نقية
+# ---------------------------------------------------------------- pure calculations
 def is_correct(decision: str, expected: str) -> bool:
-    """خطأ الاستدعاء غلط دائماً (ما نحسبه رفضاً صحيحاً)."""
+    """A failed call always counts as wrong (never as a correct rejection)."""
     if decision == ERROR:
         return False
     return (decision == "satisfies") == (expected == "satisfies")
 
 
 def by_expected(rows: list[dict]) -> dict:
-    """نجاح حالات satisfies، ورفض حالات not_satisfies، والحالات اللي غلطت مع قراراتها وأسبابها."""
+    """Accepted satisfies cases, rejected not_satisfies cases, and the failed cases with their decisions and reasons."""
     out = {"satisfies": [0, 0], "not_satisfies": [0, 0], "leaked": [], "failed": []}
     for r in rows:
         if r["expected"] == "either":
@@ -41,14 +41,14 @@ def by_expected(rows: list[dict]) -> dict:
         out[r["expected"]][0] += sum(ok)
         out[r["expected"]][1] += len(ok)
         if not all(ok):
-            # خطأ الاستدعاء في حالة رفض مو تسرّب (ما انقبل شي)، بس ما نحسبه رفض صحيح
+            # A failed call on a rejection case is not a leak (nothing was accepted), but not a correct rejection either
             leak = r["expected"] == "not_satisfies" and "satisfies" in r["decisions"]
             out["leaked" if leak else "failed"].append(r)
     return out
 
 
 def recommend(strict: list[dict], balanced: list[dict]) -> bool:
-    """balanced فقط لو ولا حالة رفض انقلبت في أي تكرار، ونجاح satisfies مساوٍ لـstrict أو أعلى."""
+    """balanced only if no rejection flipped in any repeat and satisfies accuracy is at least that of strict."""
     s, b = by_expected(strict), by_expected(balanced)
     full_rejection = b["not_satisfies"][0] == b["not_satisfies"][1] > 0
 
@@ -63,12 +63,12 @@ def model_cost(m: dict) -> float | None:
 
 
 def total_cost(data: dict) -> float:
-    """مجموع النماذج المعروف سعرها."""
+    """Total for models with a known price."""
     return sum(model_cost(m) or 0.0 for m in data.values())
 
 
 def summarize(rows: list[dict]) -> dict:
-    """rows: [{case, expected, decisions: [...], seconds: [...], input_tokens, output_tokens}] لنموذج واحد."""
+    """rows: [{case, expected, decisions: [...], seconds: [...], input_tokens, output_tokens}] for one model."""
     scored = [r for r in rows if r["expected"] != "either"]
     answers = [is_correct(d, r["expected"]) for r in scored for d in r["decisions"]]
     seconds = [s for r in rows for s in r["seconds"]]
@@ -77,7 +77,7 @@ def summarize(rows: list[dict]) -> dict:
         "scored": len(answers),
         "accuracy": sum(answers) / len(answers) if answers else 0.0,
         "unstable": sum(len(set(r["decisions"])) > 1 for r in rows),
-        # تذبذب القبول نفسه: satisfies مرة وغيره مرة (partial مقابل does_not_satisfy ما يغيّر النتيجة)
+        # Acceptance flip: satisfies once and something else another time (partial vs does_not_satisfy does not change the result)
         "flips": sum(len({d == "satisfies" for d in r["decisions"]}) > 1 for r in rows),
         "errors": sum(d == ERROR for r in rows for d in r["decisions"]),
         "seconds": sum(seconds) / len(seconds) if seconds else 0.0,
@@ -86,7 +86,7 @@ def summarize(rows: list[dict]) -> dict:
     }
 
 
-# ---------------------------------------------------------------- التشغيل
+# ---------------------------------------------------------------- run
 def run_model(model: str, effort: str, cases: list[dict], repeats: int, workers: int, strictness: str | None = None) -> list[dict]:
     from app.config import get_settings
     from app.judge import Judge
@@ -140,7 +140,7 @@ def render_strictness(data: dict) -> list[str]:
 
 
 def problems(data: dict) -> list[str]:
-    """كل حالة تسرّبت أو فشلت، بقرار القاضي وسببه بنصه."""
+    """Every leaked or failed case, with the judge's decision and its reason verbatim."""
     out = []
     for m in data.values():
         b = by_expected(m["rows"])
@@ -222,7 +222,7 @@ def main() -> None:
     path = REPORTS / "judge_bench.json"
     data = json.loads(path.read_text(encoding="utf-8")) if args.append and path.exists() else {}
 
-    models = [m for m in models if f"{m}|{effort}" not in data]   # ما نعيد نموذج خلص
+    models = [m for m in models if f"{m}|{effort}" not in data]   # Skip finished models
     unknown = [m for m in models if m not in PRICES]
     if unknown:
         sys.exit(f"no price for: {', '.join(unknown)} (add it to PRICES first)")
@@ -247,7 +247,7 @@ def main() -> None:
     for m in data.values():
         md += ["", f"## {m['model']} (effort: {m['effort'] or '-'})", "", "| case | code | expected | decisions | one reason |", "|---|---|---|---|---|"]
         for r in m["rows"]:
-            # نعرض سبب قرار غلط إن وُجد
+            # Show the reason for a wrong decision, if any
             wrong = [i for i, d in enumerate(r["decisions"]) if r["expected"] != "either" and not is_correct(d, r["expected"])]
             reason = r["reasons"][wrong[0] if wrong else 0].replace("|", "\\|").replace("\n", " ")
             md.append(f"| {r['case']} | {r['code']} | {r['expected']} | {', '.join(r['decisions'])} | {'WRONG: ' if wrong else ''}{reason} |")

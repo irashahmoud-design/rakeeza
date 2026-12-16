@@ -1,8 +1,8 @@
-"""فحص رفع عدة ملفات من الواجهة (Playwright، للتطوير فقط).
+"""Multi-file upload check in the UI (Playwright, development only).
 
-من مجلد backend:
-  python -m scripts.smoke_batch                          بدون تكلفة: طلبات الرفع والتقييم وهمية داخل المتصفح
-  python -m scripts.smoke_batch --live ملف1 ملف2          رفع حقيقي واحد (له تكلفة OpenAI)
+From backend/:
+  python -m scripts.smoke_batch                        no cost: upload and evaluation requests are mocked in the browser
+  python -m scripts.smoke_batch --live file1 file2     one real upload (costs OpenAI usage)
 """
 import argparse
 import json
@@ -27,7 +27,7 @@ def finding(i: int, name: str, kind: str) -> dict:
 
 
 class Mock:
-    """يرد على طلبات الرفع والتقييم بدل السيرفر. kinds: نوع كل ملف بالترتيب (ok/dup/no_match/stop/limit)."""
+    """Answers upload and evaluation requests instead of the server. kinds: each file's case in order (ok/dup/no_match/stop/limit)."""
 
     def __init__(self, page, kinds=()):
         self.kinds, self.calls, self.files, self.active, self.max_active = list(kinds), [], {}, 0, 0
@@ -93,7 +93,7 @@ def mocked(page, tmp, check):
     check("RK_LIVE", page.evaluate("window.RK_LIVE") is True)
     page.evaluate("window.wait=function(){return Promise.resolve()}")
 
-    # ملفين مرة وحدة
+    # Two files at once
     mock = Mock(page)
     chooser = choose(page, paths[:2])
     check("الاختيار يقبل عدة ملفات", chooser.is_multiple())
@@ -109,7 +109,7 @@ def mocked(page, tmp, check):
     check("واحد ورا واحد", mock.max_active == 1, mock.max_active)
     check("لا undefined", "undefined" not in page.locator("#log").inner_text())
 
-    # الحد 5
+    # Limit of 5
     before = cards.count()
     mock = Mock(page)
     choose(page, paths)
@@ -120,7 +120,7 @@ def mocked(page, tmp, check):
     check("الحد 5 ملفات", cards.count() - before == 5 and len(mock.files) == 5, f"{cards.count() - before}")
     check("رسالة الحد", "الحد 5 ملفات" in page.locator("#log").inner_text())
 
-    # مكرر، وما ارتبط، وحد التكلفة
+    # Duplicate, no match, and cost limit
     mock = Mock(page, ["dup", "no_match", "stop", "ok"])
     choose(page, paths[:4])
     wait_done(page)
@@ -134,7 +134,7 @@ def mocked(page, tmp, check):
     wait_done(page)
     check("حد الدفعة قبل الرفع", len(mock.files) == 2 and ("POST", "files/f2/complete") not in mock.calls)
 
-    # الرفع لشرط معين: ملف واحد وبنفس المسار القديم
+    # Upload for a specific requirement: one file, same path as before
     code = page.evaluate("dgaps().filter(function(x){return x.c.m==='d'})[0].c.code")
     with page.expect_file_chooser() as c:
         page.evaluate(f"pick('{code}')")

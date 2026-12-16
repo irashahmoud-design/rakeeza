@@ -1,18 +1,18 @@
-"""عدّاد التكلفة وحارس الرصيد (تقدير من التوكنز الفعلية)."""
+"""Cost tracking and budget guard (estimated from actual token usage)."""
 import re
 import threading
 
-# دولار لكل مليون توكن (إدخال، إخراج)
+# USD per million tokens (input, output)
 PRICES = {"gpt-5.4": (2.5, 15.0), "gpt-5.4-mini": (0.75, 4.5), "gpt-4.1": (2.0, 8.0), "gpt-4.1-mini": (0.4, 1.6)}
 
-EMBED_PRICES = {"text-embedding-3-small": 0.02, "text-embedding-3-large": 0.13}   # دولار لكل مليون توكن
+EMBED_PRICES = {"text-embedding-3-small": 0.02, "text-embedding-3-large": 0.13}   # USD per million tokens
 
 STOP_MESSAGE = "وقفت لحماية رصيدك"
-ITEM_RESERVE = 0.02   # نحجز للشرط الواحد قبل ما نبدأه، عشان الشغالين بنفس الوقت ما يتجاوزون الحد
+ITEM_RESERVE = 0.02   # Reserve per requirement before starting it, so parallel workers cannot exceed the limit
 
 
 def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float | None:
-    """التكلفة التقديرية بالدولار، أو None لو ما نعرف سعر النموذج."""
+    """Estimated cost in USD, or None if the model price is unknown."""
     if model not in PRICES:
         return None
     i, o = PRICES[model]
@@ -20,24 +20,24 @@ def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float | 
 
 
 def usage_cost(model: str, usage) -> float:
-    """تكلفة استدعاء. نموذج بسعر غير معروف نحسبه بأغلى سعر عندنا (تحفّظ)."""
+    """Cost of one call. Unknown models are priced at the highest known rate."""
     if usage is None:
         return 0.0
     tokens = (getattr(usage, "input_tokens", 0) or 0, getattr(usage, "output_tokens", 0) or 0)
-    known = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", model or "")   # gpt-4.1-2025-04-14 سعره سعر gpt-4.1
+    known = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", model or "")   # gpt-4.1-2025-04-14 is priced as gpt-4.1
     if known not in PRICES:
         known = max(PRICES, key=lambda m: PRICES[m])
     return estimate_cost(known, *tokens) or 0.0
 
 
 def embedding_cost(model: str, usage) -> float:
-    """تكلفة embeddings. نموذج بسعر غير معروف نحسبه بأغلى سعر عندنا."""
+    """Cost of an embeddings call. Unknown models are priced at the highest known rate."""
     tokens = getattr(usage, "total_tokens", 0) or getattr(usage, "prompt_tokens", 0) or 0
     return tokens * EMBED_PRICES.get(model, max(EMBED_PRICES.values())) / 1_000_000
 
 
 class CostGuard:
-    """يمنع بدء شرط جديد لو ممكن يتجاوز الحد. آمن مع عدة عمال."""
+    """Stops new requirements from starting when they could exceed the limit. Safe across workers."""
 
     def __init__(self, limit: float):
         self.limit = limit
@@ -66,7 +66,7 @@ class CostGuard:
 
 
 def budget_left(db, file_id, file_limit: float, batch_limit: float) -> tuple[float, str]:
-    """(المتبقي بالدولار، file أو batch): الأقل من حد الملف وحد الدفعة."""
+    """(Remaining USD, 'file' or 'batch'): the lower of the file and batch limits."""
     r = db.execute(
         """with spent as (
              select f.id, f.batch_id, f.cost_usd + coalesce((select sum(r.cost_usd) from evaluation_runs r

@@ -26,7 +26,7 @@ def test_unsupported_type_rejected(client):
 
 
 def test_too_large_rejected_before_upload(client):
-    r = start(client, size=2 * MB)  # الحد في الاختبارات 1 ميجا
+    r = start(client, size=2 * MB)  # The limit in tests is 1 MB
     assert r.status_code == 413
     assert r.json()["detail"]["code"] == "too_large"
 
@@ -56,19 +56,19 @@ def test_complete_after_upload(client, storage):
     r = client.post(f"/api/files/{d['file']['id']}/complete")
     assert r.status_code == 200
     assert r.json()["status"] == "uploaded"
-    assert r.json()["size_bytes"] == 4321      # الحجم الحقيقي من المخزن، مو اللي أعلنه المتصفح
+    assert r.json()["size_bytes"] == 4321      # Actual size from storage, not the size the browser declared
     assert r.json()["uploaded_at"]
-    # نداء ثاني ما يغيّر شي ولا يعطي خطأ
+    # A second call changes nothing and returns no error
     r2 = client.post(f"/api/files/{d['file']['id']}/complete")
     assert r2.status_code == 200 and r2.json()["status"] == "uploaded"
 
 
 def test_complete_rejects_file_bigger_than_declared_limit(client, storage):
-    d = start(client, size=1000).json()      # أعلن 1000 بايت...
-    storage.put(d["upload"]["path"], 5 * MB)  # ...لكن رفع 5 ميجا
+    d = start(client, size=1000).json()      # Declared 1000 bytes...
+    storage.put(d["upload"]["path"], 5 * MB)  # ...but uploaded 5 MB
     r = client.post(f"/api/files/{d['file']['id']}/complete")
     assert r.status_code == 413
-    assert d["upload"]["path"] not in storage.objects          # انحذف من المخزن
+    assert d["upload"]["path"] not in storage.objects          # Removed from storage
     got = client.get(f"/api/files/{d['file']['id']}").json()
     assert got["status"] == "failed" and got["error"] == "too_large"
 
@@ -76,7 +76,7 @@ def test_complete_rejects_file_bigger_than_declared_limit(client, storage):
 def test_list_hides_pending_and_orders_newest_first(client, storage):
     a = start(client, "أول.pdf").json()
     b = start(client, "ثاني.pdf").json()
-    start(client, "ما_انرفع.pdf")  # يبقى pending
+    start(client, "ما_انرفع.pdf")  # Stays pending
     for x in (a, b):
         storage.put(x["upload"]["path"], 10)
         client.post(f"/api/files/{x['file']['id']}/complete")

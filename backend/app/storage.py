@@ -4,7 +4,7 @@ from .config import get_settings
 
 
 class Storage:
-    """غلاف صغير فوق Supabase Storage. بقية الكود ما يعرف شي عن سوبابيس."""
+    """Thin wrapper over Supabase Storage; the rest of the code knows nothing about Supabase."""
 
     def __init__(self, url: str, key: str, bucket: str):
         from supabase import create_client
@@ -12,12 +12,12 @@ class Storage:
         self._bucket = create_client(url, key).storage.from_(bucket)
 
     def signed_upload(self, path: str) -> dict:
-        """رابط رفع مؤقت: المتصفح يرفع الملف مباشرة لسوبابيس بدون ما يمر على السيرفر."""
+        """Temporary upload URL: the browser uploads straight to Supabase without going through the server."""
         r = self._bucket.create_signed_upload_url(path)
         return {"url": r["signed_url"], "token": r["token"]}
 
     def size_of(self, path: str) -> int | None:
-        """حجم الملف المرفوع بالبايت، أو None إذا الملف مو موجود."""
+        """Uploaded file size in bytes, or None if the file does not exist."""
         if not self._bucket.exists(path):
             return None
         info = self._bucket.info(path)

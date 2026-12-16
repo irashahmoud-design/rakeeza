@@ -1,4 +1,4 @@
-"""الخطوة 16: اختيار شروط الملف، المكرر، حارس التكلفة، ونتيجة الملف. كلها بدون OpenAI وبدون قاعدة حقيقية."""
+"""File requirement selection, duplicates, cost guard and file result. No OpenAI and no real database."""
 import threading
 from types import SimpleNamespace
 from uuid import UUID
@@ -34,14 +34,14 @@ def m(in_top=True, fts=1, vec=1, sim=0.6):
     return {"in_top": in_top, "fts_rank": fts, "vec_rank": vec, "similarity": sim}
 
 
-# ---------------------------------------------------------------- قاعدة الربط
+# ---------------------------------------------------------------- link rule
 def test_match_needs_top8_rank_and_similarity():
     assert match_strength(m()) is not None
     assert match_strength(m(in_top=False)) is None
-    assert match_strength(m(fts=4, vec=9)) is None                  # ما له صفحة في أول 3
+    assert match_strength(m(fts=4, vec=9)) is None                  # No page in the top 3
     assert match_strength(m(fts=3, vec=30)) and match_strength(m(fts=None, vec=2))
     assert match_strength(m(sim=0.41)) is None and match_strength(m(sim=0.42))
-    assert match_strength(m(fts=2, vec=None, sim=None))             # بدون embedding: البحث النصي وحده
+    assert match_strength(m(fts=2, vec=None, sim=None))             # No embedding: full-text search only
     assert match_strength(m(fts=None, vec=None)) is None
 
 
@@ -67,20 +67,20 @@ def hit(page, file, rank, sim=None):
 
 
 def test_match_file_uses_evaluator_candidates_rules():
-    # ملف f له صفحات كثيرة، وحد الصفحتين يخلي مقعد لملف ثاني
+    # File f has many pages; the two-page cap leaves a slot for another file
     fts = [hit(i, "f", i) for i in range(1, 9)] + [hit(9, "g", 9)]
     vec = [hit(9, "g", 1, 0.7), hit(1, "f", 2, 0.6), hit(50, "h", 31, 0.2)]
     g, f, h = (match_file(fts, vec, x, "S1") for x in "gfh")
     assert g == {"in_top": True, "fts_rank": 9, "vec_rank": 1, "similarity": 0.7}
     assert f["fts_rank"] == 1 and f["vec_rank"] == 2
-    assert h == {"in_top": False, "fts_rank": None, "vec_rank": None, "similarity": 0.2}   # بعد أول 30: للتشابه فقط
+    assert h == {"in_top": False, "fts_rank": None, "vec_rank": None, "similarity": 0.2}   # Beyond the top 30: similarity only
 
 
-# ---------------------------------------------------------------- حارس التكلفة
+# ---------------------------------------------------------------- cost guard
 def test_usage_cost_known_dated_and_unknown_models():
     u = SimpleNamespace(input_tokens=1_000_000, output_tokens=0)
     assert usage_cost("gpt-4.1-mini", u) == 0.4 and usage_cost("gpt-4.1-2025-04-14", u) == 2.0
-    assert usage_cost("نموذج غريب", u) == max(p[0] for p in PRICES.values())   # تحفّظ
+    assert usage_cost("نموذج غريب", u) == max(p[0] for p in PRICES.values())   # Conservative
     assert usage_cost("gpt-4.1", None) == 0.0
 
 
@@ -107,11 +107,11 @@ def test_guard_reserve_grows_with_expensive_items():
     assert guard.start_item()           # 0.15 + 0.15
     guard.add(0.15)
     guard.end_item(0.15)
-    assert not guard.start_item()       # 0.30 + 0.15 يتجاوز
+    assert not guard.start_item()       # 0.30 + 0.15 exceeds the limit
     assert CostGuard(0.0).start_item() is False
 
 
-# ---------------------------------------------------------------- قاعدة وهمية
+# ---------------------------------------------------------------- fake database
 class Result(list):
     def fetchone(self):
         return self[0] if self else None
@@ -121,7 +121,7 @@ class Result(list):
 
 
 class FakeDB:
-    """يرجّع صفوف جاهزة حسب جزء من نص الاستعلام، ويسجّل كل الأوامر."""
+    """Returns canned rows by a fragment of the query text and records every statement."""
 
     closed = broken = False
 
@@ -169,7 +169,7 @@ def budget(file_usd=0.0, batch_usd=0.0):
 
 
 class Boom:
-    """أي استدعاء لـOpenAI في هذي الاختبارات خطأ."""
+    """Any OpenAI call in these tests is an error."""
 
     model = "gpt-4.1"
 
@@ -208,7 +208,7 @@ def make(matches, evaluator=None):
 CODES = [c["code"] for c in conditions()]
 
 
-# ---------------------------------------------------------------- الخطة (بدون OpenAI)
+# ---------------------------------------------------------------- plan (no OpenAI)
 def test_plan_started_skips_proved():
     db = FakeDB(budget=budget(0.1, 0.1), latest=[
         {"requirement_code": CODES[0], "status": "evidence_found", "run_id": RUN, "started_at": 1}])
@@ -232,7 +232,7 @@ def test_plan_stops_at_file_and_batch_limits():
     assert plan["left"] == pytest.approx(0.1) and plan["scope"] == "batch"
 
 
-# ---------------------------------------------------------------- النقاط
+# ---------------------------------------------------------------- endpoints
 @pytest.fixture
 def api():
     def _make(db, evaluator=None):
@@ -295,7 +295,7 @@ def test_upload_url_stops_when_batch_budget_is_spent(api):
     assert not any("insert into files" in sql for sql, _ in db.log)
 
 
-# ---------------------------------------------------------------- نتيجة الملف
+# ---------------------------------------------------------------- file result
 def ev(code, quote=QUOTE, kind="proves", verified="exact", reason="سبب القاضي", run=RUN, page=1):
     return {"run_id": run, "requirement_code": code, "page_number": page, "quote": quote, "kind": kind,
             "final_kind": kind, "verified": verified, "judge_reason": reason}
@@ -317,7 +317,7 @@ def test_only_literal_verified_quotes_are_shown():
     assert file_condition("evidence_found", [ev("A", verified="none")], pages)["quote"] is None
     assert file_condition("evidence_found", [ev("A", page=9)], pages)["quote"] is None
     approx = file_condition("evidence_found", [ev("A", quote="قرّر مجلس الاداره إعتماد سياسه تعارض المصالح", verified="approx")], pages)
-    assert approx["quote"] and approx["quote"] in PAGE   # المقطع الحرفي من الصفحة، مو كلام النموذج
+    assert approx["quote"] and approx["quote"] in PAGE   # The exact passage from the page, not the model's wording
 
 
 def findings_db(**over):
@@ -371,7 +371,7 @@ def test_findings_of_unevaluated_unclassified_and_stopped_files():
     assert f["state"] == "not_evaluated" and f["type_label"] == "غير مصنف" and f["conditions"] == []
     stopped = findings_db().rows["file_run"][0] | {"stopped_reason": "cost_limit"}
     f = build_findings(findings_db(file_run=[stopped]), file_row())
-    assert f["stopped"] is True and f["message"] == "وقفت لحماية رصيدك" and f["conditions"]   # مع اللي خلص
+    assert f["stopped"] is True and f["message"] == "وقفت لحماية رصيدك" and f["conditions"]   # With what finished
     assert build_findings(FakeDB(), file_row(error="cost_limit", status="failed"))["stopped"] is True
 
 
@@ -379,7 +379,7 @@ def test_findings_unknown_file(api):
     assert api(FakeDB()).get(f"/api/files/{FID}/findings").status_code == 404
 
 
-# ---------------------------------------------------------------- النسخة المطابقة (الخطوة 17)
+# ---------------------------------------------------------------- identical copy
 def twin(hash_=None, earlier=True, id_=OLD):
     return {"id": id_, "content_hash": hash_, "earlier": earlier}
 
@@ -402,7 +402,7 @@ def test_findings_of_twin_still_need_literal_quote_in_this_file(api):
 def test_no_note_without_earlier_copy(api):
     assert api(findings_db()).get(f"/api/files/{FID}/findings").json()["note"] is None
     f = api(findings_db(twins=[twin(earlier=False)])).get(f"/api/files/{FID}/findings").json()
-    assert f["note"] is None and f["duplicate"] is False   # النسخة الأولى نفسها مو مكررة
+    assert f["note"] is None and f["duplicate"] is False   # The first copy is not a duplicate
 
 
 def test_plan_detects_old_copy_without_hash_by_text():
@@ -414,8 +414,8 @@ def test_plan_detects_old_copy_without_hash_by_text():
 
 def test_text_match_only_counts_old_files_without_hash():
     e = make({CODES[0]: m()})
-    assert e.plan(FakeDB(budget=budget(), twins=[twin("x" * 64)]), file_row())["status"] == "started"       # له بصمة مختلفة
-    assert e.plan(FakeDB(budget=budget(), twins=[twin(earlier=False)]), file_row())["status"] == "started"  # أحدث منه
+    assert e.plan(FakeDB(budget=budget(), twins=[twin("x" * 64)]), file_row())["status"] == "started"       # Different hash
+    assert e.plan(FakeDB(budget=budget(), twins=[twin(earlier=False)]), file_row())["status"] == "started"  # Newer
 
 
 def test_hash_match_wins_over_text():
@@ -440,11 +440,11 @@ def test_dedupe_prefers_page_of_evaluated_file():
     from app.evaluate import dedupe_pages
 
     a, other, b = copy_page(1, OLD), copy_page(2, RUN, "نص ثاني مختلف عن الأول"), copy_page(3, FID, "  " + PAGE)
-    assert dedupe_pages([a, other, b]) == ([a, other], [b])                          # بدون ملف مفضّل: كما كان
-    assert dedupe_pages([a, other, b], UUID(FID)) == ([b, other], [a])               # بنفس مكانه بالترتيب
-    assert dedupe_pages([b, other, a], FID) == ([b, other], [a])                     # هو الأول أصلاً
+    assert dedupe_pages([a, other, b]) == ([a, other], [b])                          # No preferred file: unchanged
+    assert dedupe_pages([a, other, b], UUID(FID)) == ([b, other], [a])               # Same position in the order
+    assert dedupe_pages([b, other, a], FID) == ([b, other], [a])                     # Already first
     assert dedupe_pages([a, other, copy_page(4, RUN)], FID) == ([a, other], [copy_page(4, RUN)])
-    assert dedupe_pages([b, copy_page(5, FID)], FID) == ([b], [copy_page(5, FID)])   # صفحتين من نفس الملف: الأولى
+    assert dedupe_pages([b, copy_page(5, FID)], FID) == ([b], [copy_page(5, FID)])   # Two pages from the same file: the first
 
 
 def test_file_run_passes_preferred_file_to_evaluation():
@@ -461,7 +461,7 @@ def test_file_run_passes_preferred_file_to_evaluation():
     assert seen == [FID, None]
 
 
-# ---------------------------------------------------------------- الاتصال بالقاعدة
+# ---------------------------------------------------------------- database connection
 def test_connect_retries_transient_errors(monkeypatch):
     import psycopg
 
@@ -486,11 +486,11 @@ def test_connect_retries_transient_errors(monkeypatch):
     n = len(tries)
     with pytest.raises(psycopg.OperationalError):
         db.connect_db("x", sleep=slept.append)
-    assert len(tries) == n + 1   # كلمة مرور غلط ما تنعاد
+    assert len(tries) == n + 1   # A wrong password is not retried
 
 
 def test_findings_survives_full_connection_pool(monkeypatch):
-    """خطأ 500 اللي طلع في التجربة: الـpooler رفض الاتصال لحظة. الآن يعيد المحاولة ويرجع 200."""
+    """The 500 seen in testing: the pooler briefly refused the connection. It now retries and returns 200."""
     import psycopg
 
     from app import db
@@ -510,7 +510,7 @@ def test_findings_survives_full_connection_pool(monkeypatch):
     assert r.status_code == 200 and len(tries) == 3 and r.json()["counts"]["evidence_found"] == 2
 
 
-# ---------------------------------------------------------------- الحارس داخل التقييم والقراءة
+# ---------------------------------------------------------------- guard inside evaluation and reading
 def test_evaluator_stops_at_limit_and_keeps_finished_items():
     done = []
 
@@ -528,7 +528,7 @@ def test_evaluator_stops_at_limit_and_keeps_finished_items():
     assert guard.stopped and 0 < len(done) <= 8 and guard.spent <= 0.40
     finish = [p for sql, p in db.log if "stopped_reason = %s where id" in sql]
     assert finish == [("cost_limit", RUN)]
-    assert not any("'error'" in sql and "insert" in sql for sql, _ in db.log)   # الباقي بدون نتيجة، مو خطأ
+    assert not any("'error'" in sql and "insert" in sql for sql, _ in db.log)   # The rest stays without a result, not an error
 
 
 def test_evaluator_without_guard_is_unchanged():

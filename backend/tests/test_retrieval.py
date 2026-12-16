@@ -14,7 +14,7 @@ UNKNOWN = "00000000-0000-0000-0000-000000000000"
 LONG = "اعتماد الميزانية السنوية للجمعية من مجلس الإدارة والجمعية العمومية"
 
 
-# ---------------------------------------------------------------- الدمج (بدون قاعدة)
+# ---------------------------------------------------------------- fusion (no database)
 def test_rrf_scores_and_order():
     out = rrf_fuse([1, 2], [2, 3], {}, 8)
     assert [x["page_id"] for x in out] == [2, 1, 3]
@@ -39,19 +39,19 @@ def test_rrf_boost_changes_order():
 
 def test_rrf_limits_ties_and_empty():
     assert len(rrf_fuse(list(range(20)), [], {}, 8)) == 8
-    assert [x["page_id"] for x in rrf_fuse([5], [9], {}, 8)] == [5, 9]  # متساويين: حسب أول ظهور
+    assert [x["page_id"] for x in rrf_fuse([5], [9], {}, 8)] == [5, 9]  # Ties: by first appearance
     assert rrf_fuse([], [], {}, 8) == []
 
 
 def test_limit_per_file_keeps_order_and_makes_room():
     files = {1: "a", 2: "a", 3: "a", 4: "b", 5: "a", 6: "c"}
     assert MAX_PER_FILE == 2
-    assert limit_per_file([1, 2, 3, 4, 5, 6], files, 4) == [1, 2, 4, 6]   # 3 و5 (ملف a) يتنازلون عن المقعد
+    assert limit_per_file([1, 2, 3, 4, 5, 6], files, 4) == [1, 2, 4, 6]   # 3 and 5 (file a) give up their slot
 
 
 def test_limit_per_file_fills_from_the_rest():
     files = {1: "a", 2: "a", 3: "a", 4: "b", 5: "a"}
-    assert limit_per_file([1, 2, 3, 4, 5], files, 5) == [1, 2, 4, 3, 5]   # ما كفت، نكمّل بنفس الترتيب
+    assert limit_per_file([1, 2, 3, 4, 5], files, 5) == [1, 2, 4, 3, 5]   # Not enough, so fill in the same order
     assert limit_per_file([1, 2, 3], {1: "a", 2: "a", 3: "a"}, 8) == [1, 2, 3]
     assert limit_per_file([], {}, 8) == []
 
@@ -67,9 +67,9 @@ def test_unknown_requirement_raises_before_db(make_retriever):
         make_retriever().candidates("S9-XX")
 
 
-# ---------------------------------------------------------------- الفهرسة والبحث (تحتاج قاعدة اختبار)
+# ---------------------------------------------------------------- indexing and search (need the test database)
 def vec_for(text):
-    """متجه وهمي: النص اللي فيه "ميزاني" اتجاه، وغيره اتجاه ثاني."""
+    """Fake vector: text containing "ميزاني" points one way, everything else another."""
     v = [0.0] * 1536
     v[0 if "ميزاني" in text else 1] = 1.0
     return v
@@ -77,7 +77,7 @@ def vec_for(text):
 
 @pytest.fixture
 def add_file(client, storage, make_reader):
-    """ملف Word مقروء ومصنّف يدوياً."""
+    """A read Word file, classified by hand."""
 
     def _add(name, text, category="governance", secondary=None):
         use_reader(make_reader())
@@ -175,7 +175,7 @@ def test_candidates_full_search(vector, client, add_file, make_indexer, make_ret
         make_indexer(fake.client).process(f)
     retriever = make_retriever(fake.client)
 
-    out = retriever.candidates(code)  # متجه البند ناقص: نصي فقط
+    out = retriever.candidates(code)  # Requirement vector missing: full-text only
     assert [(str(c["file_id"]), c["found_by"]) for c in out] == [(good, "fts")]
 
     retriever.ensure_requirements_indexed()

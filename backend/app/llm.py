@@ -1,7 +1,7 @@
-"""معاملات العشوائية لطلبات OpenAI (مشتركة بين الاستخراج والتصنيف والقاضي).
+"""Sampling parameters for OpenAI requests (shared by extraction, classification and the judge).
 
-نماذج التفكير (gpt-5 وgpt-6 وo1 وo3 وo4) ما تقبل temperature. ولو نموذج رفض معامل بخطأ 400
-نعيد الطلب مرة بدونه، ونتذكر ذلك للنموذج (في الذاكرة فقط).
+Reasoning models (gpt-5, gpt-6, o1, o3, o4) do not accept temperature. If a model rejects a parameter with a 400,
+the request is retried once without it, and this is remembered for the model (in memory only).
 """
 import logging
 
@@ -9,7 +9,7 @@ log = logging.getLogger("rakeeza.llm")
 
 REASONING_PREFIXES = ("gpt-5", "gpt-6", "o1", "o3", "o4")
 
-_unsupported: dict[str, set[str]] = {}   # النموذج -> المعاملات اللي رفضها
+_unsupported: dict[str, set[str]] = {}   # model -> rejected parameters
 
 
 def is_reasoning_model(model: str) -> bool:
@@ -26,7 +26,7 @@ def sampling_kwargs(model: str, temperature: float, reasoning_effort: str) -> di
 
 
 def _rejected_param(error, sent: dict) -> str | None:
-    """اسم المعامل (temperature أو reasoning) اللي رفضه الـAPI، أو None لو الخطأ لسبب ثاني."""
+    """Name of the parameter (temperature or reasoning) the API rejected, or None for any other error."""
     text = f"{getattr(error, 'param', None) or ''} {error}".lower()
     if not any(w in text for w in ("unsupported", "not supported", "does not support", "unknown parameter")):
         return None
@@ -34,7 +34,7 @@ def _rejected_param(error, sent: dict) -> str | None:
 
 
 def create_response(client, *, model: str, temperature: float, reasoning_effort: str, **kwargs):
-    """client.responses.create مع معاملات العشوائية، وإعادة واحدة لو المعامل غير مدعوم."""
+    """client.responses.create with sampling parameters, retried once if a parameter is unsupported."""
     from openai import BadRequestError
 
     extra = sampling_kwargs(model, temperature, reasoning_effort)

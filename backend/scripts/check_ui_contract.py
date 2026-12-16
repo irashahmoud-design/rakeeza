@@ -1,7 +1,7 @@
-"""عقد البيانات: هل بيانات الباك بنفس شكل عينة الواجهة (KD_SAMPLE في static/index.html)؟
+"""Data contract: does the backend data match the shape of the UI sample (KD_SAMPLE in static/index.html)?
 
-من مجلد backend:  python -m scripts.check_ui_contract [--file ملف.json]
-بدون --file يقارن بالبيانات الحية من القاعدة، ولو ما فيه اتصال يقارن بـ reports/dashboard_sample.json.
+From backend/:  python -m scripts.check_ui_contract [--file data.json]
+Without --file, compares live data from the database, or reports/dashboard_sample.json if there is no connection.
 """
 import argparse
 import json
@@ -13,9 +13,9 @@ ROOT = pathlib.Path(__file__).parent.parent
 INDEX = ROOT / "static" / "index.html"
 FALLBACK = ROOT / "reports" / "dashboard_sample.json"
 
-# مفاتيح زيادة في الباك، والواجهة ما تستخدمها
+# Extra backend keys the UI does not use
 ALLOWED_EXTRA = {"$.run_id", "$.generated_at", "$.score.metrics"}
-MAPS = {"$.documents"}     # مفاتيحه ids، فنقارن القيم بس
+MAPS = {"$.documents"}     # Keyed by ids, so compare values only
 ALLOWED = {
     "m": {"d", "f", "b"}, "st": {"ok", "men", "none", None}, "g": {0, 1, 2},
     "strength": {"يثبت", "يذكر فقط"}, "verification": {"ok", "page_corrected"},
@@ -23,7 +23,7 @@ ALLOWED = {
 
 
 def read_sample(html: str) -> dict:
-    """KD_SAMPLE من صفحة الواجهة."""
+    """KD_SAMPLE from the UI page."""
     m = re.search(r"var KD_SAMPLE=(\{.*\});$", html, re.M)
     if not m:
         raise ValueError("KD_SAMPLE مو موجود في الصفحة")
@@ -31,7 +31,7 @@ def read_sample(html: str) -> dict:
 
 
 def _union(items: list) -> dict:
-    """عنصر واحد يجمع كل مفاتيح عناصر القائمة (عشان القوائم الداخلية الفاضية في بعضها)."""
+    """One item holding every key of the list's items (some have empty inner lists)."""
     out: dict = {}
     for x in items:
         for k, v in x.items():
@@ -43,7 +43,7 @@ def _union(items: list) -> dict:
 
 
 def compare_keys(sample, real, path="$") -> list[str]:
-    """مفاتيح ناقصة أو زيادة أو نوع مختلف، على كل المستويات."""
+    """Missing or extra keys, or different types, at every level."""
     problems = []
     if isinstance(sample, dict) and isinstance(real, dict):
         if path in MAPS:
@@ -65,7 +65,7 @@ def compare_keys(sample, real, path="$") -> list[str]:
 
 
 def check_values(real: dict, page_counts: dict | None = None) -> list[str]:
-    """القيم المسموحة، وربط الأدلة بصفحاتها. page_counts: عدد صفحات كل ملف فعلياً (لو متوفر)."""
+    """Allowed values, and evidence linked to its pages. page_counts: actual page count of each file (if available)."""
     problems = []
 
     def allowed(field, value, where):
@@ -97,7 +97,7 @@ def check_values(real: dict, page_counts: dict | None = None) -> list[str]:
 
 
 def live_data():
-    """(البيانات الحية، عدد صفحات كل ملف) من القاعدة."""
+    """(Live data, page count of each file) from the database."""
     import psycopg
     from psycopg.rows import dict_row
 

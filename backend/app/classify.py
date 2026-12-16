@@ -1,7 +1,7 @@
-"""الخطوة 3: تصنيف الملف المقروء (حوكمة / مالية / أخرى) وتخزين النتيجة في جدول files.
+"""Classify a read file (governance / financial / other) and store the result in files.
 
-نرسل لـOpenAI عينة من نص الملف فقط (بدون صور). classifier.process(file_id) هو كل المنطق،
-وما يرفع أخطاء أبداً: الفشل ينحفظ في class_error، والحالة والتصنيف القديم يبقون كما هم.
+Only a text sample is sent to OpenAI (no images). classifier.process(file_id) holds all the logic
+and never raises: failures go to class_error, and the previous status and class are kept.
 """
 import json
 import logging
@@ -20,10 +20,10 @@ log = logging.getLogger("rakeeza.classify")
 
 FIRST_PAGES = 3
 FIRST_PAGE_CHARS = 2500
-LONG_FILE_PAGES = 6     # أكثر من كذا نضيف الصفحة اللي بالنص والأخيرة
+LONG_FILE_PAGES = 6     # Above this, add the middle and last pages
 EXTRA_PAGE_CHARS = 1500
 MAX_SAMPLE_CHARS = 12000
-MIN_TEXT_CHARS = 30     # أقل من كذا نعتبر الملف بلا نص
+MIN_TEXT_CHARS = 30     # Below this, the file counts as having no text
 
 PRIMARY = ("governance", "financial", "other")
 SECONDARY = ("governance", "financial", "none")
@@ -64,7 +64,7 @@ class ClassifyError(Exception):
 
 
 def build_sample(name: str, kind: str, page_count: int | None, pages: list[dict]) -> str:
-    """نص العينة: معلومات الملف، ثم أول الصفحات، ومعها الوسطى والأخيرة لو الملف طويل."""
+    """Sample text: file info, the first pages, plus the middle and last pages for long files."""
     n = len(pages)
     parts = [
         f"File name: {name}",
@@ -88,7 +88,7 @@ def build_sample(name: str, kind: str, page_count: int | None, pages: list[dict]
 
 class Classifier:
     def __init__(self, connect, settings, client=None):
-        self.connect = connect          # دالة ترجع اتصال Postgres جديد
+        self.connect = connect          # Returns a new Postgres connection
         self.s = settings
         self._client = client
         self._local = threading.local()
@@ -99,7 +99,7 @@ class Classifier:
             self._client = openai_client(self.s)
         return self._client
 
-    # ------------------------------------------------------------ الدخول
+    # ------------------------------------------------------------ entry point
     def process(self, file_id, force: bool = False) -> None:
         try:
             self._process(file_id, force)
@@ -119,7 +119,7 @@ class Classifier:
             if not f or f["status"] not in ("read", "classified"):
                 return
             if f["class_source"] == "manual" and not force:
-                # التصنيف اليدوي ما نكتب فوقه، بس نرجّع الحالة (مثلاً بعد إعادة القراءة)
+                # Never overwrite a manual classification; only restore the status (e.g. after a re-read)
                 db.execute("update files set status = 'classified' where id = %s and status = 'read'", (file_id,))
                 return
             if f["status"] == "classified" and not force:
@@ -177,7 +177,7 @@ class Classifier:
                 }
             },
             max_output_tokens=600,
-            store=False,  # ما نبي OpenAI يحتفظ بنسخة من النص في حسابنا
+            store=False,  # Do not let OpenAI store the text
         )
         self._local.usage = getattr(r, "usage", None)
         return self._parse(r)
@@ -213,8 +213,8 @@ class Classifier:
             "needs_review": primary == "other" or confidence == "low",
         }
 
-    # ------------------------------------------------------------ التخزين
-    # شروط where: ممكن أحد يصنّف يدوياً أو يعيد القراءة أثناء انتظار OpenAI، فما نكتب فوقه.
+    # ------------------------------------------------------------ storage
+    # The where clause skips files classified by hand or re-read while OpenAI was answering.
     def _save(self, db, file_id, force: bool, r: dict) -> None:
         db.execute(
             """update files set primary_category = %s, secondary_category = %s, doc_type = %s,

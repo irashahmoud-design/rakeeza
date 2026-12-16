@@ -14,7 +14,7 @@ UNKNOWN = "00000000-0000-0000-0000-000000000000"
 TEXT = "محضر اجتماع مجلس الإدارة الثالث وفيه اعتماد الميزانية السنوية للجمعية"
 
 
-# ---------------------------------------------------------------- أدوات
+# ---------------------------------------------------------------- helpers
 def make_docx(text=TEXT):
     d = Document()
     d.add_paragraph(text)
@@ -32,7 +32,7 @@ def answer(primary="governance", secondary="none", confidence="high", doc_type="
 
 
 class FakeOpenAI:
-    """عميل OpenAI حقيقي فوق MockTransport. نغيّر self.reply بين الطلبات."""
+    """Real OpenAI client over MockTransport. self.reply can change between requests."""
 
     def __init__(self, reply=None, on_call=None):
         from openai import OpenAI
@@ -66,7 +66,7 @@ def use_classifier(classifier):
 
 @pytest.fixture
 def read_file(client, storage, make_reader):
-    """ملف Word مقروء (status=read) وما تصنّف بعد."""
+    """A read Word file (status=read), not classified yet."""
 
     def _make(name="محضر.docx", text=TEXT):
         use_reader(make_reader())
@@ -92,18 +92,18 @@ def page(n, text="", label=None):
     return {"page_number": n, "label": label, "text": text}
 
 
-# ---------------------------------------------------------------- العينة
+# ---------------------------------------------------------------- sample
 def test_sample_truncates_first_three_pages_only():
     s = build_sample("ملف.pdf", "pdf", 6, [page(i, ch * 3000) for i, ch in enumerate("ABCDEF", start=1)])
     assert "ملف.pdf" in s and "File type: pdf" in s and "Page count: 6" in s
     assert "A" * 2500 in s and "A" * 2501 not in s
     assert "C" * 2500 in s
-    assert "DD" not in s and "EE" not in s and "FF" not in s  # 6 صفحات ما تعتبر ملف طويل
+    assert "DD" not in s and "EE" not in s and "FF" not in s  # 6 pages is not a long file
 
 
 def test_sample_adds_middle_and_last_for_long_files():
     s = build_sample("x.pdf", "pdf", 7, [page(i, ch * 2000) for i, ch in enumerate("ABCDEFG", start=1)])
-    assert "D" * 1500 in s and "D" * 1501 not in s  # الصفحة 4 هي الوسطى من 7
+    assert "D" * 1500 in s and "D" * 1501 not in s  # Page 4 is the middle of 7
     assert "G" * 1500 in s and "G" * 1501 not in s
     assert "EE" not in s and "FF" not in s
 
@@ -118,7 +118,7 @@ def test_sample_has_max_length():
     assert len(s) == MAX_SAMPLE_CHARS
 
 
-# ---------------------------------------------------------------- طلب OpenAI
+# ---------------------------------------------------------------- OpenAI request
 def test_openai_request_shape(make_classifier):
     fake = FakeOpenAI()
     c = make_classifier(fake.client, openai_model="my-model", eval_temperature=0.0)
@@ -134,7 +134,7 @@ def test_openai_request_shape(make_classifier):
     assert set(fmt["schema"]["required"]) == set(fmt["schema"]["properties"])
     content = body["input"][0]["content"]
     assert content[0]["text"] == PROMPT and "تقرير سنوي.pdf" in content[1]["text"]
-    assert all(x["type"] == "input_text" for x in content)  # بدون صور
+    assert all(x["type"] == "input_text" for x in content)  # No images
     assert "reasoning" not in body and body["temperature"] == 0.0
 
     c = make_classifier(fake.client, openai_reasoning_effort="low")
@@ -158,7 +158,7 @@ def test_bad_openai_answers_raise(make_classifier):
         c.classify("نص")
 
 
-# ---------------------------------------------------------------- التخزين
+# ---------------------------------------------------------------- storage
 def test_financial_with_governance_secondary(client, read_file, make_classifier):
     fid = read_file()
     fake = FakeOpenAI().say(answer("financial", "governance", doc_type="ميزانية", reason="فيه أرقام"))
@@ -233,7 +233,7 @@ def test_missing_openai_config(client, read_file, make_classifier):
         assert f["class_error"] == "missing_openai_config" and f["status"] == "read"
 
 
-# ---------------------------------------------------------------- التصنيف اليدوي
+# ---------------------------------------------------------------- manual classification
 def test_manual_is_kept_until_force(client, read_file, make_classifier):
     fid = read_file()
     r = patch(client, fid, "financial", "governance")
@@ -245,7 +245,7 @@ def test_manual_is_kept_until_force(client, read_file, make_classifier):
     fake = FakeOpenAI()
     classifier = make_classifier(fake.client)
     use_classifier(classifier)
-    classifier.process(fid)  # تلقائي: ما يكتب فوقه
+    classifier.process(fid)  # Automatic: does not overwrite it
     f = info(client, fid)
     assert fake.seen == [] and f["class_source"] == "manual" and f["primary_category"] == "financial"
 
@@ -280,9 +280,9 @@ def test_invalid_manual_combinations(client, read_file):
     assert info(client, fid)["status"] == "read"
 
 
-# ---------------------------------------------------------------- قواعد النقاط
+# ---------------------------------------------------------------- endpoint rules
 def test_conflicts_and_unknown(client, read_file, make_classifier):
-    # الملف يتقرأ قبل تفعيل المصنِّف، لأن الرفع صار يقرأ ويصنّف داخل نفس الطلب
+    # The file is read before the classifier is enabled, since upload now reads and classifies in the same request
     fid = read_file()
     use_classifier(make_classifier(FakeOpenAI().client))
     assert classify(client, UNKNOWN).status_code == 404
@@ -308,7 +308,7 @@ def test_read_endpoint_treats_classified_as_read(client, read_file, make_classif
     r = client.post(f"/api/files/{fid}/read")
     assert r.status_code == 409 and r.json()["detail"]["code"] == "already_read"
 
-    # force يعيد القراءة ويمرر force للمصنِّف، فيكتب فوق اليدوي
+    # force re-reads and passes force to the classifier, so it overwrites the manual class
     assert client.post(f"/api/files/{fid}/read?force=true").status_code == 202
     f = info(client, fid)
     assert f["status"] == "classified" and f["class_source"] == "ai" and f["primary_category"] == "governance"

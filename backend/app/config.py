@@ -5,54 +5,54 @@ from typing import Literal
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-MAX_FILE_MB = 4   # حد ثابت لاستضافة Vercel، حتى لو MAX_UPLOAD_MB أكبر
-ENV_FILE = Path(__file__).parent.parent / ".env"   # يشتغل من أي مجلد
+MAX_FILE_MB = 4   # Fixed Vercel limit, even if MAX_UPLOAD_MB is higher
+ENV_FILE = Path(__file__).parent.parent / ".env"
 
 
 class Settings(BaseSettings):
-    """كل الإعدادات تجي من متغيرات البيئة (أو ملف .env محلياً)."""
+    """All settings come from environment variables (or a local .env file)."""
 
     model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
 
-    database_url: str            # رابط Postgres من سوبابيس
+    database_url: str            # Supabase Postgres URL
     supabase_url: str            # https://<project>.supabase.co
-    supabase_service_key: str    # المفتاح السري، للسيرفر فقط ولا يروح للمتصفح
+    supabase_service_key: str    # Secret key, server side only
     storage_bucket: str = "association-files"
     max_upload_mb: int = MAX_FILE_MB
-    cors_origins: str = "http://localhost:3000"   # أكثر من واحد؟ افصلي بينهم بفاصلة
+    cors_origins: str = "http://localhost:3000"   # Comma-separated
 
-    # --- الخطوة 2: قراءة الملفات بـOpenAI ---
+    # --- reading (OpenAI) ---
     openai_api_key: str = ""
-    openai_model: str = ""             # لازم تحددينه. فحصه: python -m scripts.check_openai
-    openai_detail: str = "high"        # دقة قراءة الصورة (low / high / auto / original إذا النموذج يدعمها)
-    openai_reasoning_effort: str = ""  # اتركيه فاضي إلا إذا النموذج يدعم التفكير (مثلاً low)
-    openai_verbosity: str = ""         # اتركيه فاضي (يُستخدم فقط مع بعض النماذج الحديثة)
+    openai_model: str = ""             # Required. Check with: python -m scripts.check_openai
+    openai_detail: str = "high"        # Image detail (low / high / auto / original where supported)
+    openai_reasoning_effort: str = ""  # Only for reasoning models (e.g. low)
+    openai_verbosity: str = ""         # Only for models that support it
     openai_max_output_tokens: int = 8000
     openai_timeout_seconds: int = 120
-    max_pages: int = 150               # أكثر من كذا نرفض الملف عشان ما تغلى الفاتورة
-    read_concurrency: int = 4          # كم صفحة تنقرأ بنفس الوقت
-    render_dpi: int = 150              # دقة تحويل صفحة الـPDF لصورة
+    max_pages: int = 150               # Larger files are rejected to cap cost
+    read_concurrency: int = 4          # Pages read in parallel
+    render_dpi: int = 150              # PDF page render resolution
 
-    # --- الخطوة 5: البحث ---
-    embedding_model: str = "text-embedding-3-small"   # طول المتجه 1536
+    # --- search ---
+    embedding_model: str = "text-embedding-3-small"   # 1536 dimensions
 
-    # --- الخطوة 6: استخراج الأدلة ---
-    eval_model: str = ""               # فاضي = نفس openai_model
-    eval_workers: int = 4              # كم بند يتقيّم بنفس الوقت
-    judge_model: str = ""              # القاضي. فاضي = eval_model ثم openai_model
-    # صرامة الاستخراج والقاضي: strict أو balanced (اختلاف الصياغة ما يرفض دليل صحيح)
+    # --- evidence extraction ---
+    eval_model: str = ""               # Empty = openai_model
+    eval_workers: int = 4              # Requirements evaluated in parallel
+    judge_model: str = ""              # Judge model. Empty = eval_model, then openai_model
+    # Extraction and judge strictness: strict or balanced (balanced tolerates rewording)
     eval_strictness: Literal["strict", "balanced"] = "strict"
-    judge_reasoning_effort: str = ""   # للقاضي فقط (مثلاً low مع نماذج التفكير)
-    eval_temperature: float = 0.0      # الاستخراج والتصنيف (ما ينرسل لنماذج التفكير)
+    judge_reasoning_effort: str = ""   # Judge only (e.g. low for reasoning models)
+    eval_temperature: float = 0.0      # Extraction and classification (not sent to reasoning models)
     judge_temperature: float = 0.0
 
-    # --- الخطوة 9: الشاشة ---
+    # --- dashboard ---
     association_name: str = "الجمعية"
 
-    # --- الخطوة 16: حارس التكلفة (دولار) ---
-    file_cost_limit: float = 0.40      # قراءة الملف وتصنيفه وتقييمه
-    batch_cost_limit: float = 1.00     # دفعة الرفع كلها
-    daily_budget_usd: float = 2.0      # كل استدعاءات OpenAI في اليوم (توقيت الرياض)
+    # --- cost guard (USD) ---
+    file_cost_limit: float = 0.40      # Reading, classifying and evaluating one file
+    batch_cost_limit: float = 1.00     # Whole upload batch
+    daily_budget_usd: float = 2.0      # All OpenAI calls per day (Riyadh time)
 
     @property
     def upload_limit_mb(self) -> int:

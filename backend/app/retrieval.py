@@ -1,6 +1,6 @@
-"""الخطوة 5: أفضل الصفحات المرشحة لكل بند (بحث نصي + بحث بالمعنى، ثم دمج).
+"""Best candidate pages per requirement (full-text + semantic search, fused).
 
-هنا ما نحكم هل البند متحقق، هذا في الخطوة 6.
+This does not decide whether a requirement is met; that happens in evaluation.
 """
 import hashlib
 import logging
@@ -16,19 +16,19 @@ from .textnorm import light, query_tokens
 
 log = logging.getLogger("rakeeza.retrieval")
 
-TOP_EACH = 30     # كم صفحة نأخذ من كل بحث
+TOP_EACH = 30     # Pages taken from each search
 RRF_K = 60
-MAX_PER_FILE = 2   # ملف كبير ما ياخذ أغلب المرشحين ويطرد صفحة الدليل من ملف ثاني
+MAX_PER_FILE = 2   # Keeps one large file from taking most candidates and pushing out another file's evidence page
 SNIPPET_CHARS = 400
 
-# أعمدة مشتركة، وشرط الملفات المؤهلة للمعيار
+# Shared columns and the standard's eligible files
 _COLS = f"""p.id as page_id, p.file_id, f.name as file_name, p.page_number, p.label, f.primary_category,
             left(p.text, {SNIPPET_CHARS}) as text"""
 _ELIGIBLE = "f.status = 'classified' and (f.primary_category = any(%(cats)s) or f.secondary_category = any(%(cats)s))"
 
 
 def rrf_fuse(fts_ids: list, vec_ids: list, boosts: dict, k: int) -> list[dict]:
-    """دمج ترتيبين (RRF): كل بحث يعطي 1/(60+الترتيب)، ويُضاف تعزيز الملف. يرجّع أعلى k."""
+    """Reciprocal Rank Fusion: each search contributes 1/(60+rank), plus the file boost. Returns the top k."""
     fts = {i: n for n, i in enumerate(fts_ids, start=1)}
     vec = {i: n for n, i in enumerate(vec_ids, start=1)}
     out = []
@@ -41,12 +41,12 @@ def rrf_fuse(fts_ids: list, vec_ids: list, boosts: dict, k: int) -> list[dict]:
             "fts_rank": fts.get(i),
             "vec_rank": vec.get(i),
         })
-    out.sort(key=lambda x: -x["score"])   # الترتيب ثابت: المتساوين يبقون حسب أول ظهور
+    out.sort(key=lambda x: -x["score"])   # Stable order: ties keep their first appearance
     return out[:k]
 
 
 def limit_per_file(ids: list, file_of: dict, k: int, per_file: int = MAX_PER_FILE) -> list:
-    """أعلى k مع حد صفحات لكل ملف. لو ما كفت نكمّل من الباقي بنفس الترتيب."""
+    """Top k with a per-file page cap. If that is not enough, fill from the rest in the same order."""
     seen: dict = {}
     first, rest = [], []
     for i in ids:
@@ -56,7 +56,7 @@ def limit_per_file(ids: list, file_of: dict, k: int, per_file: int = MAX_PER_FIL
 
 
 def match_file(fts: list[dict], vec: list[dict], file_id, standard: str, k: int = 8) -> dict:
-    """تطابق ملف مع شرط واحد من قائمتي البحث (مرتبتين). vec ممكن فيها صفحات الملف بعد أول 30 (للتشابه فقط)."""
+    """Match between a file and one requirement from the two ranked lists. vec may include the file's pages beyond the top 30 (similarity only)."""
     in_vec = [x for x in vec if x["rank"] <= TOP_EACH]
     rows = {x["page_id"]: x for x in [*fts, *in_vec]}
     boosts = {i: source_boost(standard, x["primary_category"]) for i, x in rows.items()}
@@ -73,13 +73,13 @@ def match_file(fts: list[dict], vec: list[dict], file_id, standard: str, k: int 
 
 class Retriever:
     def __init__(self, connect, settings, client=None):
-        self.connect = connect          # دالة ترجع اتصال Postgres جديد
+        self.connect = connect          # Returns a new Postgres connection
         self.s = settings
         self.embedder = Embedder(settings, client)
 
-    # ------------------------------------------------------------ فهرسة البنود
+    # ------------------------------------------------------------ requirement indexing
     def ensure_requirements_indexed(self) -> int:
-        """يحسب متجه كل بند ناقص أو تغيّر نصه. يرجّع عدد اللي تحدّثوا."""
+        """Embed every requirement that is missing or whose text changed. Returns the number updated."""
         reqs = desk_requirements()
         hashes = {r["code"]: hashlib.sha256(r["query_text"].encode()).hexdigest() for r in reqs}
         with self.connect() as db:
@@ -112,9 +112,9 @@ class Retriever:
                     )
         return len(todo)
 
-    # ------------------------------------------------------------ البحث
+    # ------------------------------------------------------------ search
     def candidates(self, code: str, k: int = 8) -> list[dict]:
-        """أفضل k صفحات للبند. يرفع KeyError لو الكود مو من البنود المكتبية."""
+        """Best k pages for a requirement. Raises KeyError if the code is not a desk requirement."""
         req = next((r for r in desk_requirements() if r["code"] == code), None)
         if req is None:
             raise KeyError(code)
@@ -133,10 +133,11 @@ class Retriever:
         chosen = limit_per_file(list(fused), {i: r["file_id"] for i, r in rows.items()}, k)
         return [{**rows[i], **fused[i]} for i in chosen]
 
-    # ------------------------------------------------------------ ملف واحد مع كل الشروط
+    # ------------------------------------------------------------ one file against every requirement
     def file_matches(self, db, file_id, reqs: list[dict], k: int = 8) -> dict[str, dict]:
-        """تطابق ملف مع كل شرط، بنفس ترشيح candidates لكن باستعلامين لكل معيار بدل استعلامين لكل شرط.
-        لكل كود: {in_top, fts_rank, vec_rank, similarity}. ما يستدعي OpenAI."""
+        """Match between a file and every requirement, with the same candidate rules but two queries per standard instead of two per requirement.
+        Per code: {in_top, fts_rank, vec_rank, similarity}. Never calls OpenAI.
+        """
         out: dict[str, dict] = {}
         for standard in sorted({r["standard_code"] for r in reqs}):
             group = [r for r in reqs if r["standard_code"] == standard]

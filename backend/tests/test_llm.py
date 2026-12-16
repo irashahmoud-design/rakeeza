@@ -35,7 +35,7 @@ def test_models_without_temperature(model):
 
 
 def make_api(reject, message="Unsupported parameter: '{}' is not supported with this model."):
-    """API وهمي يرفض معاملات معيّنة بـ400."""
+    """Fake API that rejects chosen parameters with a 400."""
     seen = []
 
     def handler(request):
@@ -59,8 +59,8 @@ def test_retries_once_without_rejected_param_and_remembers():
     assert call(c).output_text == "تم"
     assert "temperature" in seen[0] and "temperature" not in seen[1] and len(seen) == 2
     call(c)
-    assert len(seen) == 3 and "temperature" not in seen[2]      # تذكّر
-    assert sampling_kwargs("gpt-4.1-mini", 0.0, "") == {"temperature": 0.0}  # نموذج ثاني ما تأثر
+    assert len(seen) == 3 and "temperature" not in seen[2]      # Remembered
+    assert sampling_kwargs("gpt-4.1-mini", 0.0, "") == {"temperature": 0.0}  # Another model is unaffected
 
 
 def test_rejected_reasoning_is_dropped():

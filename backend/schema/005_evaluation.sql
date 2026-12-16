@@ -1,11 +1,11 @@
--- الخطوة 6 و7: استخراج الأدلة والتحقق من الاقتباسات. آمن تعيدين تشغيله.
+-- Evidence extraction and quote verification. Idempotent.
 
 create table if not exists evaluation_runs (
   id                uuid primary key default gen_random_uuid(),
   status            text not null default 'running' check (status in ('running', 'done', 'failed')),
   model             text,
-  standards         text,                      -- "S1,S3"، أو فاضي = كل المعايير
-  requirement_codes jsonb not null,            -- البنود المطلوبة بالترتيب
+  standards         text,                      -- "S1,S3", or empty for all standards
+  requirement_codes jsonb not null,            -- Requested requirements, in order
   items_total       int not null,
   items_done        int not null default 0,
   items_error       int not null default 0,
@@ -22,7 +22,7 @@ create table if not exists requirement_results (
   standard_code    text,
   assessment       text,
   field_too        boolean,
-  verdict          text check (verdict in ('found', 'partial', 'not_found')),   -- رأي النموذج
+  verdict          text check (verdict in ('found', 'partial', 'not_found')),   -- Model's verdict
   status           text not null check (status in ('evidence_found', 'partial', 'no_evidence', 'error')),
   note             text,
   error            text,
@@ -35,7 +35,7 @@ create table if not exists evidence (
   id               bigserial primary key,
   run_id           uuid not null references evaluation_runs(id) on delete cascade,
   requirement_code text not null,
-  file_id          uuid references files(id) on delete cascade,   -- فاضي لو النموذج ذكر صفحة غير معروفة
+  file_id          uuid references files(id) on delete cascade,   -- Empty when the model cited an unknown page
   page_number      int,
   quote            text,
   kind             text check (kind in ('proves', 'mentions')),

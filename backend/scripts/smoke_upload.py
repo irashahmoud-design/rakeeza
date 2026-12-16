@@ -1,7 +1,7 @@
-"""تجربة حقيقية على سوبابيس: ترفع ملف PDF صغير بنفس طريقة المتصفح وتتأكد إنه انحفظ.
+"""Live Supabase check: upload a small PDF the same way the browser does and confirm it was stored.
 
-1) شغّلي السيرفر:   uvicorn app.main:app --port 8000
-2) من مجلد backend:  python -m scripts.smoke_upload
+1) Start the server:   uvicorn app.main:app --port 8000
+2) From backend/:      python -m scripts.smoke_upload
 """
 import httpx
 from supabase import create_client

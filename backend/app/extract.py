@@ -1,17 +1,17 @@
-"""تجهيز الملفات للقراءة.
+"""Prepare files for reading.
 
-- PDF والصور: نحوّل كل صفحة لصورة، وOpenAI يقرأ النص منها (الملف reader.py).
-- Word وExcel: نقرأ النص مباشرة بمكتبات بايثون، لأن نصها سليم ما يحتاج OpenAI.
+- PDF and images: each page is rendered to an image and transcribed by OpenAI (reader.py).
+- Word and Excel: text is read directly with Python libraries; it is already clean.
 """
 import io
 from datetime import date, datetime
 
 MAX_XLSX_ROWS = 20000
-MAX_IMAGE_SIDE = 3000  # بالبكسل، أكبر من كذا نصغّر الصورة
+MAX_IMAGE_SIDE = 3000  # Pixels; larger images are downscaled
 
 
 class ExtractError(Exception):
-    """خطأ معروف في الملف. code هو اللي ينحفظ في عمود error."""
+    """Known file error. code is stored in the error column."""
 
     def __init__(self, code: str):
         super().__init__(code)
@@ -20,7 +20,7 @@ class ExtractError(Exception):
 
 # ---------------------------------------------------------------- PDF
 def open_pdf(data: bytes):
-    """يفتح الـPDF بمكتبة pypdfium2 (ترخيصها Apache/BSD، يصلح للمنتجات التجارية)."""
+    """Open a PDF with pypdfium2 (Apache/BSD license)."""
     import pypdfium2 as pdfium
 
     if b"%PDF-" not in data[:1024]:
@@ -34,12 +34,12 @@ def open_pdf(data: bytes):
 
 
 def render_pdf_page(doc, index: int, dpi: int) -> bytes:
-    """صفحة PDF (رقمها من 0) إلى صورة JPEG."""
+    """Render a PDF page (0-based) to JPEG."""
     page = doc[index]
     try:
-        width, height = page.get_size()  # بالنقاط (72 نقطة = إنش)
+        width, height = page.get_size()  # Points (72 points = 1 inch)
         long_side_px = max(width, height) * dpi / 72
-        if long_side_px > MAX_IMAGE_SIDE:  # صفحة ضخمة: نخفّض الدقة
+        if long_side_px > MAX_IMAGE_SIDE:  # Very large page: lower the resolution
             dpi = max(50, int(dpi * MAX_IMAGE_SIDE / long_side_px))
         image = page.render(scale=dpi / 72).to_pil().convert("RGB")
     finally:
@@ -49,9 +49,9 @@ def render_pdf_page(doc, index: int, dpi: int) -> bytes:
     return out.getvalue()
 
 
-# ---------------------------------------------------------------- الصور
+# ---------------------------------------------------------------- images
 def normalize_image(data: bytes) -> bytes:
-    """أي صورة (PNG/JPG...) إلى JPEG معتدل الحجم ومعدول الاتجاه."""
+    """Any image (PNG/JPG...) to a moderately sized, upright JPEG."""
     from PIL import Image, ImageOps
 
     try:
@@ -67,7 +67,7 @@ def normalize_image(data: bytes) -> bytes:
 
 # ---------------------------------------------------------------- Word
 def docx_text(data: bytes) -> str:
-    """نص ملف Word بنفس ترتيبه (الفقرات والجداول). الجدول: كل صف سطر، والخلايا يفصلها |"""
+    """Word text in document order (paragraphs and tables). Tables: one line per row, cells separated by |"""
     from docx import Document
     from docx.table import Table
     from docx.text.paragraph import Paragraph
@@ -88,7 +88,7 @@ def docx_text(data: bytes) -> str:
             for row in Table(child, doc).rows:
                 cells, prev = [], None
                 for cell in row.cells:
-                    if cell._tc is prev:  # الخلية المدموجة تتكرر، نتخطاها
+                    if cell._tc is prev:  # Merged cells repeat; skip them
                         continue
                     prev = cell._tc
                     cells.append(cell.text.strip().replace("\n", " "))
@@ -109,7 +109,7 @@ def _cell(v) -> str:
 
 
 def xlsx_sheets(data: bytes) -> list[tuple[str, str]]:
-    """[(اسم الورقة، نصها)] لكل ورقة في ملف Excel. القيم المحسوبة (مو المعادلات)."""
+    """[(sheet name, text)] for every sheet of an Excel file. Computed values, not formulas."""
     from openpyxl import load_workbook
 
     try:
@@ -120,7 +120,7 @@ def xlsx_sheets(data: bytes) -> list[tuple[str, str]]:
     sheets = []
     for ws in wb.worksheets:
         try:
-            ws.reset_dimensions()  # بعض الملفات تعلن حجم غلط للورقة
+            ws.reset_dimensions()  # Some files declare a wrong sheet size
         except Exception:
             pass
         lines = []

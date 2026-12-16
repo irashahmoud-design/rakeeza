@@ -1,5 +1,5 @@
--- الخطوة 3: تصنيف الملف (حوكمة / مالية / أخرى). آمن تعيدين تشغيله.
--- قيمة status = 'classified' موجودة أصلاً في قيد 001_files.sql.
+-- File classification (governance / financial / other). Idempotent.
+-- status = 'classified' is already allowed by the check in 001_files.sql.
 
 alter table files add column if not exists primary_category   text;
 alter table files add column if not exists secondary_category text;
@@ -15,7 +15,7 @@ alter table files drop constraint if exists files_primary_category_check;
 alter table files add constraint files_primary_category_check
   check (primary_category in ('governance', 'financial', 'other'));
 
--- الثانوي: فاضي، أو حوكمة/مالية ومختلف عن الأساسي. وإذا الأساسي other فالثانوي فاضي.
+-- Secondary: empty, or governance/financial different from the primary; empty when the primary is other.
 alter table files drop constraint if exists files_secondary_category_check;
 alter table files add constraint files_secondary_category_check
   check (secondary_category is null

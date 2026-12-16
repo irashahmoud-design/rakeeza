@@ -1,8 +1,8 @@
-"""تجربة حقيقية: ترفع ملف من جهازك بنفس طريقة الشاشة وتتابع قراءته وتصنيفه لين يخلص.
+r"""Live check: upload a local file the same way the UI does and follow its reading and classification.
 
-1) شغّلي السيرفر:   uvicorn app.main:app --port 8000
-2) من مجلد backend:  python -m scripts.smoke_read "C:\\path\\to\\file.pdf"
-   (يدعم pdf وpng وjpg وdocx وxlsx. جرّبي أولاً ملف صغير، صفحة أو صفحتين.)
+1) Start the server:   uvicorn app.main:app --port 8000
+2) From backend/:      python -m scripts.smoke_read "C:\path\to\file.pdf"
+   (pdf, png, jpg, docx and xlsx)
 """
 import mimetypes
 import pathlib
@@ -38,7 +38,7 @@ r.raise_for_status()
 print("3) بدأت القراءة، الحالة:", r.json()["status"])
 
 last = None
-for _ in range(300):  # لين 10 دقايق
+for _ in range(300):  # Up to 10 minutes
     f = httpx.get(f"{BASE}/api/files/{fid}", timeout=30).json()
     now = (f["status"], f["pages_read"], f["page_count"])
     if now != last:
@@ -59,7 +59,7 @@ for p in httpx.get(f"{BASE}/api/files/{fid}/pages", timeout=30).json()[:3]:
     print(p["text"][:500])
 
 if f["status"] in ("read", "classified"):
-    for _ in range(90):  # لين 3 دقايق
+    for _ in range(90):  # Up to 3 minutes
         if f["status"] != "read" or f["class_error"]:
             break
         time.sleep(2)

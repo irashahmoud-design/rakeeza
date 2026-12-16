@@ -1,7 +1,7 @@
-"""يفهرس بنود الدليل وصفحات الملفات المقروءة (ما يحتاج سيرفر).
+"""Index the guide requirements and the pages of read files (no server needed).
 
-التشغيل (من مجلد backend):  python -m scripts.build_index
-آمن تعيدين تشغيله، يكمّل الناقص بس.
+Run from backend/:  python -m scripts.build_index
+Idempotent; fills in only what is missing.
 """
 import sys
 

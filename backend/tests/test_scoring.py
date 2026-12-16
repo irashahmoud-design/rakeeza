@@ -28,7 +28,7 @@ def test_factors_come_from_the_guide():
     assert guide_structure()["metrics"] == {"S3": 20.0}
 
 
-# ---------------------------------------------------------------- اختبار القبول
+# ---------------------------------------------------------------- acceptance test
 def test_acceptance_without_evidence():
     out = compute_scores({})
     s = out["score"]
@@ -49,7 +49,7 @@ def test_earned_never_exceeds_desk():
     s = out["score"]
     for x in s["std"]:
         assert 0 < x["earned"] <= x["desk"]
-    assert s["earned"] <= s["parts"]["desk"] - 20.0 + 0.05   # المؤشرات المالية ما تُحسب بعد
+    assert s["earned"] <= s["parts"]["desk"] - 20.0 + 0.05   # Financial indicators are not scored yet
     assert out["counts"]["deskMet"] == 148
 
 
@@ -60,7 +60,7 @@ def test_partial_and_no_evidence_earn_nothing():
 
 
 def test_s1_p07_shared_group_earns_once():
-    # C1 مكتبي، وC2 وC3 ميدانيان، ويتشاركون خلية 2.0: تكسب 2.0 × 0.4 مرة وحدة
+    # C1 is desk, C2 and C3 are field, and they share a 2.0 cell: earns 2.0 × 0.4 once
     out = compute_scores({"S1-P07-C1": "evidence_found"})
     assert out["score"]["earned"] == 0.8 and out["score"]["std"][0]["earned"] == 0.8
     assert out["counts"]["deskMet"] == 1 and out["counts"]["std"][0] == {"met": 1, "total": 99}

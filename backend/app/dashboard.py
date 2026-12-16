@@ -1,4 +1,4 @@
-"""الخطوة 9: بيانات الشاشة المعتمدة لتشغيل تقييم واحد."""
+"""Dashboard data for one evaluation run."""
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -11,25 +11,25 @@ SCREEN_STATUS = {"evidence_found": "ok", "partial": "men", "no_evidence": "none"
 MODE = {"desk": "d", "field": "f", "both": "b"}
 CATEGORY = {"governance": "حوكمة", "financial": "مالي", "other": "أخرى"}
 
-# ترقيم الأسطر في الدليل: "1- " أو "1 – " أو "1. "
+# Line numbering in the guide: "1- ", "1 – " or "1. "
 _NUMBERING = re.compile(r"(?:^|(?<=\s))\d{1,2}\s*[-–—.](?!\d)\s*")
 
 
-# ---------------------------------------------------------------- دوال نقية
+# ---------------------------------------------------------------- pure functions
 def screen_status(status: str | None, assessment: str) -> str | None:
-    """حالة الشرط في الشاشة. الميداني فقط، أو اللي ما له نتيجة (أو نتيجته خطأ): null."""
+    """Requirement status for the dashboard. Field-only, or no result (or an error result): null."""
     return None if KIND[assessment] == "field" else SCREEN_STATUS.get(status)
 
 
 def split_verification(text: str | None) -> list[str]:
-    """أسطر "ما يتحقق منه المقيّم" بعد تقسيمها على الترقيم."""
+    """Lines of 'what the assessor checks', split on their numbering."""
     lines = [re.sub(r"\s+", " ", x).strip() for x in _NUMBERING.split(text or "")]
-    # "وميداني" بقايا من عمود نوع التقييم في بعض صفوف الدليل
+    # Trailing 'and field' left over from the assessment-type column in some guide rows
     return [x for x in lines if x and x != "وميداني"]
 
 
 def field_items(lines: list[str], assessment: str) -> list[dict]:
-    """ما يُرفع بعد الزيارة الميدانية، للشروط الميدانية فقط. f=1 لو السطر يبدأ بـ(محتوى)."""
+    """What is uploaded after the field visit, for field requirements only. f=1 if the line starts with (content)."""
     if KIND[assessment] == "desk":
         return []
     return [{"t": x, "f": int(normalize(x).startswith(normalize("محتوى"))), "up": None} for x in lines]
@@ -48,7 +48,7 @@ def evidence_item(e: dict) -> dict:
 
 
 def build_practices(statuses: dict, evidence: list[dict]) -> list[dict]:
-    """كل ممارسات المعايير الثلاثة بشروطها. evidence: كل أدلة التشغيل."""
+    """All practices of the three standards with their requirements. evidence: all evidence of the run."""
     s = guide_structure()
     g = {st["code"]: i for i, st in enumerate(s["standards"])}
     by_code: dict[str, list[dict]] = {}
@@ -82,7 +82,7 @@ def _time(t: datetime) -> str:
 
 
 def build_log(files: list[dict], runs: list[dict]) -> list[dict]:
-    """سجل الأحداث تصاعدياً (بتوقيت الرياض)."""
+    """Event log in ascending order (Riyadh time)."""
     events = []
     for f in files:
         detail = f"{f['name']} ({f['page_count'] or 0} صفحات)"
@@ -99,7 +99,7 @@ def build_log(files: list[dict], runs: list[dict]) -> list[dict]:
     return [{"time": _time(t), "event": e, "detail": d} for t, e, d in sorted(events, key=lambda x: x[0])]
 
 
-# ---------------------------------------------------------------- من القاعدة
+# ---------------------------------------------------------------- database
 RUNS_SQL = """select r.finished_at, count(x.requirement_code)::int as total,
                      count(*) filter (where x.status = 'evidence_found')::int as found,
                      count(*) filter (where x.status = 'partial')::int as partial,
@@ -126,7 +126,7 @@ def build_dashboard(db, run_id, association: str) -> dict:
     ).fetchall()
     runs = db.execute(RUNS_SQL).fetchall()
 
-    # نص الصفحات فقط للملفات اللي لها أدلة في هذا التشغيل
+    # Page text only for files that have evidence in this run
     with_evidence = list({e["file_id"] for e in evidence if e["file_id"]})
     pages: dict = {}
     for p in db.execute(
@@ -152,10 +152,11 @@ def build_dashboard(db, run_id, association: str) -> dict:
     }
 
 
-# ---------------------------------------------------------------- الملف الحي (آخر نتيجة لكل شرط)
+# ---------------------------------------------------------------- live view (latest result per requirement)
 def latest_results(rows: list[dict]) -> dict[str, dict]:
-    """rows: نتائج كل التشغيلات {requirement_code, status, run_id, started_at}. لكل كود آخر نتيجة حسب بدء التشغيل.
-    نتيجة error ما تعتبر حكم، فما تلغي النتيجة اللي قبلها."""
+    """rows: results of all runs {requirement_code, status, run_id, started_at}. Latest result per code by run start.
+    An error result is not a verdict, so it does not replace the previous one.
+    """
     out: dict[str, dict] = {}
     for r in rows:
         if r["status"] == "error":
@@ -167,26 +168,26 @@ def latest_results(rows: list[dict]) -> dict[str, dict]:
 
 
 def current_evidence(evidence: list[dict], latest: dict[str, dict]) -> list[dict]:
-    """أدلة التشغيل اللي أخذنا منه نتيجة كل كود فقط."""
+    """Evidence only from the run that gave each code its result."""
     return [e for e in evidence
             if e["requirement_code"] in latest and latest[e["requirement_code"]]["run_id"] == e["run_id"]]
 
 
 def page_texts(page_count: int, pages: dict[int, str], used: set[int]) -> list[str]:
-    """قائمة بطول صفحات الملف: نص الصفحات اللي تشير لها الأدلة، وسلسلة فاضية للباقي (عشان حجم الـJSON)."""
+    """List as long as the file's pages: text of pages that evidence points to, empty strings elsewhere (keeps the JSON small)."""
     n = max([page_count or 0, *pages])
     return [pages.get(i, "") if i in used else "" for i in range(1, n + 1)]
 
 
 def field_counts(practices: list[dict]) -> dict:
-    """الشروط الميدانية: كم منها يحتاج ملف، وكم بالزيارة فقط. الرفع الميداني ما ينحفظ في الباك بعد (fieldUp=0)."""
+    """Field requirements: how many need a file and how many are visit-only. Field uploads are not stored yet (fieldUp=0)."""
     field = [c for p in practices for c in p["conds"] if c["m"] != "d"]
     with_file = sum(any(i["f"] for i in c["fi"]) for c in field)
     return {"fieldFile": with_file, "fieldNote": len(field) - with_file, "fieldUp": 0}
 
 
 def build_current(db, association: str) -> dict:
-    """بيانات الشاشة من آخر نتيجة لكل شرط عبر كل التشغيلات."""
+    """Dashboard data from the latest result of each requirement across all runs."""
     latest = latest_results(db.execute(
         """select x.requirement_code, x.status, x.run_id, r.started_at
            from requirement_results x join evaluation_runs r on r.id = x.run_id"""
@@ -220,7 +221,7 @@ def build_current(db, association: str) -> dict:
         if p["page_number"] in used[p["file_id"]]:
             pages.setdefault(p["file_id"], {})[p["page_number"]] = p["text"]
 
-    # الشاشة تدوّر الاقتباس حرفياً في الصفحة، فنعطيها المقطع الحرفي منها
+    # The dashboard searches for the quote verbatim on the page, so pass the exact passage
     maps: dict = {}
     for e in evidence:
         text = pages.get(e["file_id"], {}).get(e["page_number"], "")
@@ -234,7 +235,7 @@ def build_current(db, association: str) -> dict:
     for p in practices:
         for c in p["conds"]:
             if c["m"] != "f" and c["st"] is None:
-                c["st"] = "none"   # شرط مكتبي ما انقاس بعد: الشاشة ما عندها حالة له، وفعلاً ما فيه دليل مسجل
+                c["st"] = "none"   # Desk requirement not evaluated yet: no dashboard status and no stored evidence
     data = compute_scores(statuses)
     data["counts"].update(field_counts(practices))
 
@@ -258,6 +259,6 @@ def build_current(db, association: str) -> dict:
 
 
 def latest_done_run(db):
-    """معرّف آخر تشغيل انتهى (أو None)."""
+    """ID of the latest finished run (or None)."""
     r = db.execute("select id from evaluation_runs where status = 'done' order by started_at desc limit 1").fetchone()
     return r["id"] if r else None

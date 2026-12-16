@@ -12,10 +12,10 @@ CONNECT_TRIES = 6
 
 
 def connect_db(url: str, sleep=time.sleep):
-    """اتصال Postgres جديد. لو انرفض لسبب عابر (حد اتصالات الـpooler أو انقطاع شبكة) نعيد المحاولة.
+    """New Postgres connection, retried on transient failures (pooler connection limit, network drop).
 
-    prepare_threshold=None ضروري مع الـpooler حق سوبابيس (وضع transaction).
-    autocommit: كل أمر يتحفظ مباشرة.
+    prepare_threshold=None is required with Supabase's transaction pooler.
+    autocommit: every statement is committed immediately.
     """
     for n in range(1, CONNECT_TRIES + 1):
         try:
@@ -28,6 +28,6 @@ def connect_db(url: str, sleep=time.sleep):
 
 
 def get_db():
-    """اتصال لكل طلب، ويتسكر لما ينتهي الطلب."""
+    """One connection per request, closed when the request ends."""
     with connect_db(get_settings().database_url) as con:
         yield con

@@ -1,6 +1,6 @@
 ![Rakeeza](docs/images/banner.jpg)
 
-# Rakeeza (ركيزة): AI Governance Assistant for Saudi Non-Profits
+# Rakeeza: AI Governance Assistant for Saudi Non-Profits
 
 **2nd place, TECH5 Hackathon.**
 
@@ -8,9 +8,7 @@ Rakeeza reads a non-profit's documents, finds the evidence for each requirement 
 
 ## The idea
 
-Saudi non-profits are assessed against the National Center for Non-Profit Sector's governance standard: 275 requirements across three standards (compliance, transparency and disclosure, financial safety), 159 of which can be proven from documents. Preparing for the assessment means digging through scanned PDFs, board minutes, policies and financial statements to find proof for each one.
-
-A chatbot cannot be trusted with this: it can claim a document says something it does not. Rakeeza only accepts evidence it can point to: a file, a page and an exact quote that has been checked.
+Saudi non-profits are assessed against the National Center for Non-Profit Sector's governance standard: 275 requirements across three standards (compliance, transparency and disclosure, financial safety), 159 of which can be proven from documents. Every finding in Rakeeza points to a file, a page and an exact quote that has been checked.
 
 ![Dashboard](docs/images/dashboard.jpg)
 
@@ -28,14 +26,14 @@ flowchart LR
     J --> D[Score and dashboard]
 ```
 
-1. **Read:** each PDF page is rendered to an image and transcribed by a vision model; Word and Excel files are parsed directly.
-2. **Classify:** the model labels each file as governance, financial or other, so it is only searched for the standards it can prove.
-3. **Index:** Arabic text is normalized (diacritics, hamza forms, the definite article, synonyms such as ميزانية and موازنة) and each page is embedded into pgvector.
-4. **Retrieve:** for each requirement, the 8 best pages come from two searches, Postgres full-text and vector similarity, fused with Reciprocal Rank Fusion.
-5. **Extract:** the model returns evidence as a page number, a verbatim quote and whether it *proves* or only *mentions* the requirement. It finds evidence; it does not decide compliance.
-6. **Verify:** code checks every quote against the page text: exact match, or a fuzzy match of 88+ in which every number in the quote also appears on the page. Unverified quotes are dropped.
-7. **Judge:** each verified *proves* quote goes to a second model that checks the right entity, the right action, the right document and period, and that every part of the requirement is covered. Anything less is downgraded to *mentions*.
-8. **Score:** points follow the guide's weights, and the dashboard shows the score, the evidence and what is still missing.
+1. **Read:** vision OCR for PDFs and images; Word and Excel parsed directly.
+2. **Classify:** governance, financial or other, which decides the standards a file is searched for.
+3. **Index:** Arabic normalization (diacritics, hamza forms, the article, synonyms) and pgvector embeddings.
+4. **Retrieve:** top 8 pages per requirement from Postgres full-text and vector search, fused with RRF.
+5. **Extract:** structured evidence: page, verbatim quote, and *proves* or *mentions*.
+6. **Verify:** each quote is matched against its page (exact, or fuzzy 88+ with every number present); unverified quotes are dropped.
+7. **Judge:** a second model checks entity, action, document, period and every part of the requirement; anything less becomes *mentions*.
+8. **Score:** weighted by the guide, with the evidence and the gaps on the dashboard.
 
 ![Requirements and their status](docs/images/requirements.jpg)
 
@@ -61,10 +59,10 @@ flowchart LR
 
 ## Choosing the judge
 
-The judge decides whether a quote really proves a requirement, so its model was chosen by measurement. `scripts/judge_bench.py` runs each candidate model several times on hand-written cases (real evidence, weak evidence that only mentions the topic, and real evidence worded differently from the requirement) and reports accuracy and flips between runs.
+`scripts/judge_bench.py` runs each candidate model several times on synthetic cases (valid, weak and reworded evidence) and reports accuracy and decision flips.
 
-- `gpt-4.1` scored 40 of 40 with no flips between runs, on 9 synthetic cases, and is the default judge.
-- The `strict` mode (default) handled 26 of 27 paraphrased evidence cases correctly; the `balanced` mode accepted some wrong periods and parts, so it is not recommended.
+- `gpt-4.1`: 40 of 40 on 9 cases with no flips; the default judge.
+- `strict` mode (default): 26 of 27 reworded cases correct. `balanced` accepted wrong periods and parts.
 
 ## Tech stack
 
@@ -110,13 +108,11 @@ python -m scripts.setup       # create the tables
 uvicorn app.main:app --reload
 ```
 
-Open http://localhost:8000, upload documents and run the evaluation. Each page and each requirement calls OpenAI, so start with small files; `DAILY_BUDGET_USD` caps the spend per day.
+`DAILY_BUDGET_USD` caps OpenAI spend per day.
 
-**Tests:** need a local Postgres (UTF-8, with pgvector for the search tests):
+Tests (Postgres with pgvector):
 
 ```bash
 pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql://postgres@localhost:5432/rakeeza_test pytest
 ```
-
-Detailed development notes, step by step and in Arabic, are in [backend/README.md](backend/README.md).

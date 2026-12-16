@@ -1,4 +1,4 @@
-"""مستوى الصرامة: strict ما يتغير حرف، وbalanced يتحكم في الاستخراج والقاضي معاً."""
+"""Strictness: strict is unchanged character for character; balanced controls both extraction and the judge."""
 import hashlib
 
 import pytest
@@ -17,7 +17,7 @@ def sha(text):
 
 
 def test_strict_prompts_did_not_change():
-    # آخر تغيير مقصود: الخطوة 14 (تعريف السنة الجديدة ومتى تُفحص الفترة)
+    # Last intended change: the definition of a new year and when the period is checked
     assert sha(judge.STRICT_PROMPT) == "359409aa5cf76cc37c1aeb192f6c4926bbb3e191ea594ecbb091683897c06bdf"
     assert sha(evidence.STRICT_PROMPT) == "b580ef0dfd01030ec3bd5906ebf96802994ea8579da7b0faa9bd3414fbe348a9"
     assert judge.PROMPT is judge.STRICT_PROMPT and evidence.PROMPT is evidence.STRICT_PROMPT

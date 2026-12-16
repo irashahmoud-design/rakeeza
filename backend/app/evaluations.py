@@ -1,4 +1,4 @@
-"""نقاط التقييم: تشغيل استخراج الأدلة ومتابعته ونتائجه."""
+"""Evaluation endpoints: start extraction runs, follow them and read their results."""
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
@@ -22,7 +22,7 @@ Status = Literal["evidence_found", "partial", "no_evidence", "error"]
 class EvaluationRequest(BaseModel):
     standards: list[Standard] | None = None
     limit: int | None = Field(default=None, ge=1)
-    # بنود محددة (تتجاهل standards وlimit). قائمة فاضية ممنوعة عشان ما تتحول لتشغيل كامل بالغلط
+    # Specific requirements (ignores standards and limit). An empty list is rejected so it never turns into a full run by mistake
     codes: list[str] | None = Field(default=None, min_length=1, max_length=148)
 
 
@@ -45,7 +45,7 @@ class RunOut(BaseModel):
     error: str | None
     cost_usd: float
     stopped_reason: str | None
-    counts: dict[str, int]      # عدد النتائج لكل status
+    counts: dict[str, int]      # Result count per status
 
 
 class ResultOut(BaseModel):
@@ -109,7 +109,7 @@ def _run(db, where: str, params: tuple):
 
 @dashboard_router.get("/current")
 def current_dashboard(db=Depends(get_db)):
-    """بيانات الشاشة الحية: آخر نتيجة لكل شرط عبر كل التشغيلات."""
+    """Live dashboard data: latest result of each requirement across all runs."""
     return build_current(db, get_settings().association_name)
 
 
@@ -119,7 +119,7 @@ def start_evaluation(
     evaluator=Depends(get_evaluator),
     budget=Depends(get_budget),
 ):
-    """يشغّل التقييم داخل الطلب نفسه، والرد يرجع بعد ما يخلص."""
+    """Runs the evaluation within the request and responds when it finishes."""
     budget.ensure()
     req = req or EvaluationRequest()
     try:
@@ -137,7 +137,7 @@ def latest_evaluation(db=Depends(get_db)):
 
 @router.get("/latest/dashboard")
 def latest_dashboard(db=Depends(get_db)):
-    """بيانات الشاشة لآخر تشغيل انتهى."""
+    """Dashboard data for the latest finished run."""
     run_id = latest_done_run(db)
     if not run_id:
         raise _err(404, "no_completed_evaluation", "ما فيه تقييم مكتمل بعد.")
@@ -167,7 +167,7 @@ def list_results(run_id: UUID, standard: Standard | None = None, status: Status 
     if status:
         where, params = where + " and r.status = %s", [*params, status]
     rows = db.execute(f"select {RESULT_COLS} from requirement_results r where {where}", params).fetchall()
-    order = {c: i for i, c in enumerate(run["requirement_codes"])}   # بترتيب الدليل
+    order = {c: i for i, c in enumerate(run["requirement_codes"])}   # In guide order
     return sorted(rows, key=lambda r: order.get(r["code"], len(order)))
 
 

@@ -1,4 +1,4 @@
-"""الواجهة والملف الحي: تقديم الصفحة، آخر نتيجة لكل كود، عقد البيانات، والاقتباس الحرفي."""
+"""Dashboard and live view: serving the page, latest result per code, data contract, and the exact quote."""
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -19,7 +19,7 @@ HTML = INDEX.read_text(encoding="utf-8")
 ORIGINAL = INDEX.parent / "_original" / "rakeezah-dashboard-v11-preview.html"
 
 
-# ---------------------------------------------------------------- تقديم الصفحة
+# ---------------------------------------------------------------- serving the page
 def test_index_is_served_without_hiding_api():
     api = TestClient(app)
     r = api.get("/")
@@ -39,7 +39,7 @@ def test_original_is_untouched_and_sample_is_identical():
     assert "var KD=rkFetchKD();" in HTML and "/api/dashboard/current" in HTML
 
 
-# ---------------------------------------------------------------- آخر نتيجة لكل كود
+# ---------------------------------------------------------------- latest result per code
 def t(h):
     return datetime(2026, 11, 29, h, tzinfo=timezone.utc)
 
@@ -51,7 +51,7 @@ def res(code, status, run, h):
 def test_latest_result_per_code():
     rows = [res("A", "evidence_found", "r1", 1), res("B", "partial", "r1", 1),
             res("A", "no_evidence", "r3", 3), res("A", "partial", "r2", 2)]
-    for order in (rows, rows[::-1]):   # الترتيب ما يفرق
+    for order in (rows, rows[::-1]):   # Order does not matter
         out = latest_results(order)
         assert {c: (r["status"], r["run_id"]) for c, r in out.items()} == {"A": ("no_evidence", "r3"), "B": ("partial", "r1")}
     assert latest_results([]) == {}
@@ -85,7 +85,7 @@ def test_field_counts_cover_all_field_conditions():
     assert c["fieldFile"] + c["fieldNote"] == 141 and c["fieldUp"] == 0
 
 
-# ---------------------------------------------------------------- الاقتباس الحرفي
+# ---------------------------------------------------------------- exact quote
 def test_canon_map_matches_canon():
     for text in ("عُقِدَ اجتماعُ المجلس، بتاريخ ١٥/٠٣/٢٠٢٥.", "‏لا يقلُّ  الأعضاء\nعن خمسة", "ﻻ بأس ل ا", "الإلالا لالا", ""):
         assert canon_map(text)[0] == canon(text)
@@ -96,7 +96,7 @@ def test_locate_quote_returns_literal_text():
     for quote in ("المجلس الموافقة على الميزانية 2025", "الميزانية 2025 بمبلغ 1,250,000 ريال.", "الموافقه على الميزانيه 2025 بمبلخ 1,250,000"):
         out = locate_quote(quote, page)
         assert out and out in page
-    assert locate_quote("قرر المجلس الموافقة", page) == "قرر المجلسُ الموافقةَ"   # مع تشكيل آخر حرف
+    assert locate_quote("قرر المجلس الموافقة", page) == "قرر المجلسُ الموافقةَ"   # With a diacritic on the last letter
     assert locate_quote("ريال. انتهى", page) == "ريال. انتهى"
     assert locate_quote("بمبلغ 1,250,000 ريال.", page).endswith("ريال.")
 
@@ -106,7 +106,7 @@ def test_locate_quote_not_found():
     assert locate_quote("قصير", "نص") is None and locate_quote("", "نص") is None
 
 
-# ---------------------------------------------------------------- عقد البيانات
+# ---------------------------------------------------------------- data contract
 def test_sample_matches_itself():
     sample = read_sample(HTML)
     assert compare_keys(sample, sample) == [] and check_values(sample) == []
@@ -137,7 +137,7 @@ def test_exported_dashboard_matches_contract():
     assert compare_keys(read_sample(HTML), real) == [] and check_values(real) == []
 
 
-# ---------------------------------------------------------------- codes في POST /api/evaluations
+# ---------------------------------------------------------------- codes in POST /api/evaluations
 def test_codes_are_passed_and_validated():
     class Fake:
         calls = []
@@ -159,13 +159,13 @@ def test_codes_are_passed_and_validated():
         r = api.post("/api/evaluations", json={"codes": ["NOPE"]})
         assert r.status_code == 422 and r.json()["detail"]["code"] == "unknown_codes"
         n = len(Fake.calls)
-        assert api.post("/api/evaluations", json={"codes": []}).status_code == 422   # ما تتحول لتشغيل كامل
+        assert api.post("/api/evaluations", json={"codes": []}).status_code == 422   # Never turns into a full run
         assert len(Fake.calls) == n
     finally:
         app.dependency_overrides.clear()
 
 
-# ---------------------------------------------------------------- الملف الحي (تحتاج قاعدة اختبار)
+# ---------------------------------------------------------------- live view (needs the test database)
 def test_current_dashboard_endpoint(client, make_evaluator):  # noqa: F811
     for f in client.get("/api/files").json():
         client.patch(f"/api/files/{f['id']}/classification", json={"primary_category": "governance"})
@@ -173,7 +173,7 @@ def test_current_dashboard_endpoint(client, make_evaluator):  # noqa: F811
     e = make_evaluator(lambda code: found())
     e.process(e.start(codes=[a, b]))
     e.extractor.answer = lambda code: {"verdict": "not_found", "evidence": []}
-    e.process(e.start(codes=[b]))          # تشغيل جزئي أحدث
+    e.process(e.start(codes=[b]))          # Newer partial run
 
     d = client.get("/api/dashboard/current").json()
     conds = {c["code"]: c for p in d["practices"] for c in p["conds"]}

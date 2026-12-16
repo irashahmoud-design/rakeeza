@@ -13,7 +13,7 @@ from app.main import app
 from app.config import get_settings
 
 
-# ---------------------------------------------------------------- أدوات
+# ---------------------------------------------------------------- helpers
 def make_pdf(pages=3, password=None):
     buf = io.BytesIO()
     enc = StandardEncryption(password, ownerPassword=password + "-owner") if password else None
@@ -58,7 +58,7 @@ def make_xlsx():
 
 
 def upload(client, storage, name, data):
-    """يمثّل المسار الكامل: طلب رابط، رفع المتصفح، إكمال. القراءة (لو فيه قارئ) تشتغل بنهايته."""
+    """Simulates the full flow: request a URL, browser upload, complete. Reading (if a reader is set) runs at the end."""
     d = client.post("/api/files/upload-url", json={"filename": name, "size": max(len(data), 1)}).json()
     storage.put(d["upload"]["path"], data)
     r = client.post(f"/api/files/{d['file']['id']}/complete")
@@ -90,7 +90,7 @@ def test_pdf_pages_read_in_order(client, storage, transcriber, make_reader):
         (2, "نص الصفحة 2", "openai"),
         (3, "نص الصفحة 3", "openai"),
     ]
-    # الصور اللي انرسلت لـOpenAI هي JPEG حقيقية وبحجم معقول
+    # Images sent to OpenAI are real JPEGs of a reasonable size
     assert len(transcriber.calls) == 3
     assert all(c[2] == b"\xff\xd8\xff" and c[1] > 1000 for c in transcriber.calls)
 
@@ -102,13 +102,13 @@ def test_failed_page_is_retried_alone(client, storage, transcriber, make_reader)
 
     f = info(client, fid)
     assert f["status"] == "failed" and f["error"] == "failed_pages:2"
-    assert f["pages_read"] == 2  # الصفحتان 1 و3 انحفظوا
+    assert f["pages_read"] == 2  # Pages 1 and 3 were saved
 
     transcriber.fail_pages = set()
     transcriber.calls.clear()
     assert client.post(f"/api/files/{fid}/read").status_code == 202
 
-    assert [c[0] for c in transcriber.calls] == [2]  # قرأ الصفحة 2 بس
+    assert [c[0] for c in transcriber.calls] == [2]  # Only page 2 was read
     f = info(client, fid)
     assert f["status"] == "read" and f["pages_read"] == 3 and f["error"] is None
 
@@ -135,14 +135,14 @@ def test_missing_openai_config_fails_pdf_but_not_docx(client, storage, make_read
     assert info(client, upload(client, storage, "ب.docx", make_docx()))["status"] == "read"
 
 
-# ---------------------------------------------------------------- بقية الأنواع
+# ---------------------------------------------------------------- other file types
 def test_image(client, storage, transcriber, make_reader):
     use_reader(make_reader())
     fid = upload(client, storage, "ممسوح.png", make_png())
     f = info(client, fid)
     assert f["status"] == "read" and f["page_count"] == 1
     assert pages(client, fid)[0]["text"] == "نص الصفحة 1"
-    assert transcriber.calls[0][2] == b"\xff\xd8\xff"  # حُوّلت إلى JPEG
+    assert transcriber.calls[0][2] == b"\xff\xd8\xff"  # Converted to JPEG
 
 
 def test_corrupt_image(client, storage, make_reader):
@@ -157,7 +157,7 @@ def test_docx_text_in_order_without_openai(client, storage, transcriber, make_re
     p = pages(client, fid)
     assert len(p) == 1 and p[0]["method"] == "docx"
     assert p[0]["text"] == "عنوان المحضر\nالبند | القرار\nاعتماد السياسة | تمت الموافقة\nنهاية المحضر"
-    assert transcriber.calls == []  # ما استخدمنا OpenAI
+    assert transcriber.calls == []  # OpenAI was not used
 
 
 def test_xlsx_sheets_become_pages(client, storage, make_reader):
@@ -167,7 +167,7 @@ def test_xlsx_sheets_become_pages(client, storage, make_reader):
     assert f["status"] == "read" and f["page_count"] == 2
     p = pages(client, fid)
     assert [(x["page_number"], x["label"], x["method"]) for x in p] == [(1, "الميزانية", "xlsx"), (2, "Notes", "xlsx")]
-    # الصف الفاضي انتخطّى، والمبلغ الصحيح بدون ".0"
+    # The empty row is skipped and the amount has no trailing ".0"
     assert p[0]["text"] == "البند | المبلغ\nالإيرادات | 1250000\nالمصروفات | 800000.5"
 
 
@@ -177,7 +177,7 @@ def test_corrupt_office_files(client, storage, make_reader):
     assert info(client, upload(client, storage, "x.xlsx", b"nope"))["error"] == "invalid_xlsx"
 
 
-# ---------------------------------------------------------------- إعادة القراءة والحجز
+# ---------------------------------------------------------------- re-reading and claiming
 def test_read_again_rules(client, storage, transcriber, make_reader):
     reader = make_reader()
     use_reader(reader)
@@ -187,10 +187,10 @@ def test_read_again_rules(client, storage, transcriber, make_reader):
     r = client.post(f"/api/files/{fid}/read")
     assert r.status_code == 409 and r.json()["detail"]["code"] == "already_read"
 
-    assert client.post(f"/api/files/{fid}/read?force=true").status_code == 202  # من الصفر
+    assert client.post(f"/api/files/{fid}/read?force=true").status_code == 202  # From scratch
     assert len(transcriber.calls) == 4 and info(client, fid)["status"] == "read"
 
-    reader.process(fid)  # الملف انقرأ، فما يسوي شي
+    reader.process(fid)  # Already read, so nothing happens
     assert len(transcriber.calls) == 4
 
 
@@ -216,7 +216,7 @@ def test_clean_removes_nul():
     assert _clean("a\x00b") == "ab" and _clean(None) == ""
 
 
-# ---------------------------------------------------------------- غلاف OpenAI (بدون اتصال حقيقي)
+# ---------------------------------------------------------------- OpenAI wrapper (no real connection)
 def _openai_response(text, status="completed"):
     return {
         "id": "resp_1", "object": "response", "created_at": 0, "status": status, "model": "m",
@@ -255,7 +255,7 @@ def test_openai_request_shape_and_parsing():
     assert content[0] == {"type": "input_text", "text": PROMPT}
     assert content[1]["type"] == "input_image" and content[1]["detail"] == "high"
     assert content[1]["image_url"].startswith("data:image/jpeg;base64,")
-    assert "reasoning" not in body and "text" not in body  # اختيارية، ما تنرسل إلا إذا انحددت
+    assert "reasoning" not in body and "text" not in body  # Optional; only sent when set
     assert t.last_usage.input_tokens == 10
 
 

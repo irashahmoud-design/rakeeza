@@ -166,7 +166,7 @@ form:focus-within{border-color:var(--ac);box-shadow:0 0 0 4px rgba(63,181,157,.1
 .dn b{font-size:13px;font-weight:600;line-height:1.5}
 .dn span{font-size:12px;color:var(--ok);font-weight:500}.dl.bd .dn span{color:var(--bd)}.dl.wn .dn span{color:var(--wn)}
 
-/* لوحة التحكم بشكل rakeezah الأصلي (معزولة داخل #dash) */
+/* Dashboard in the original Rakeeza design (scoped to #dash) */
 .dash{display:none;grid-column:1/-1;overflow-y:auto}
 .app:not([data-v=chat]) .chat,.app:not([data-v=chat]) .side,.app:not([data-v=chat]) .tg{display:none!important}
 .app[data-v=dash] .dash,.app[data-v=file] .fv{display:block}
@@ -204,10 +204,10 @@ form:focus-within{border-color:var(--ac);box-shadow:0 0 0 4px rgba(63,181,157,.1
 @media(max-width:950px){#dash .cards{grid-template-columns:repeat(2,1fr)}#dash .grid2{grid-template-columns:1fr}}
 @media(max-width:680px){#dash .content{padding:15px}#dash .welcome{margin-bottom:15px}#dash .welcome h2{font-size:19px}#dash .welcome p{font-size:12px}#dash .cards{gap:9px}#dash .stat{padding:12px}#dash .stat strong{font-size:22px}#dash .stat .topline{font-size:11px}#dash .grid2{gap:10px}#dash .panel{padding:14px}}
 .dvb{background:var(--pr2);color:var(--pr);border:0;border-radius:20px;padding:5px 14px;font:inherit;font-size:11.7px;cursor:pointer;white-space:nowrap}
-/* إصلاح الجوال: منع تمدد العمود وزحمة الشريط العلوي */
+/* Mobile fix: stop the column from stretching and the top bar from crowding */
 .body>*{min-width:0}.top img{flex:none}.top>div{min-width:0}.top .dvb,.top .tgl,.top .tg{flex:none}
 @media(max-width:600px){.top{padding:8px 12px;gap:8px}.top>div{display:none}.top img{height:44px!important}}
-/* ملف الجمعية */
+/* Association profile */
 .fv{display:none;grid-column:1/-1;overflow-y:auto;padding:22px 20px 96px}.fw{max-width:900px;margin:0 auto}.dash::after{content:"";display:block;height:80px}
 .fv h2{margin:0;font-size:21px}.fv h3{font-size:15px;margin:18px 0 6px}
 .kc{background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:14px 16px;margin:10px 0;box-shadow:0 4px 16px rgba(74,58,138,.07)}
@@ -233,7 +233,7 @@ form:focus-within{border-color:var(--ac);box-shadow:0 0 0 4px rgba(63,181,157,.1
 
 .kemp{color:var(--mu);text-align:center;padding:18px 10px;font-size:13.5px}
 @media(max-width:820px){.fv{padding:16px 14px 96px}}
-/* ركيزة العائم: يطلّ من حافة الشاشة ← يخرج كامل ويرحب ← يفتح المحادثة */
+/* Floating Rakeeza assistant: peeks from the screen edge, comes out and greets, then opens the chat */
 :root{--rbB:calc(max(112px,19vh) + env(safe-area-inset-bottom,0px))}
 .rb{position:fixed;left:0;bottom:var(--rbB);z-index:20;width:132px;height:168px;border:0;padding:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;transform-origin:50% 100%;filter:drop-shadow(0 8px 12px rgba(42,31,79,.3));transition:transform .95s cubic-bezier(.2,1.18,.3,1),opacity .35s}
 .rb:focus-visible{outline:2px solid var(--ac);outline-offset:-10px;border-radius:30px}
@@ -281,7 +281,7 @@ transition:clip-path .75s cubic-bezier(.65,0,.3,1),opacity .5s}
 .rxb{width:150px;height:4px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden}.rxb div{height:100%;width:0;background:#fff;border-radius:4px;transition:width .85s .5s ease}.rx.on .rxb div{width:100%}
 .app[data-v=chat] .rb,.app[data-v=chat] .rbb{display:none}
 
-/* ===== v5: مكتبي / ميداني / مكتبي+ميداني ===== */
+/* ===== v5: desk / field / desk+field ===== */
 .mc{display:inline-block;padding:1px 9px;border-radius:99px;font-size:11.5px;font-weight:600;white-space:nowrap;line-height:1.7}
 .mc.d{background:#def5ef;color:var(--ok)}.mc.f{background:#ece6fa;color:#5a47a3}
 .mc.b{background:linear-gradient(90deg,#def5ef 50%,#ece6fa 50%);color:#3f3578}
@@ -400,7 +400,7 @@ transition:clip-path .75s cubic-bezier(.65,0,.3,1),opacity .5s}
 <script>
 var G=['الامتثال والالتزام','الشفافية والإفصاح','السلامة المالية'];
 /* RK-API */ var KD_SAMPLE={"association": "جمعية الأمل", "score": {"earned": 34.0, "parts": {"desk": 64.4, "both": 6.5, "field": 29.1}, "std": [{"w": 40, "earned": 13.0, "desk": 24.0, "both": 5.5, "field": 10.5}, {"w": 20, "earned": 9.8, "desk": 16.2, "both": 0.6, "field": 3.2}, {"w": 40, "earned": 11.2, "desk": 24.2, "both": 0.4, "field": 15.4}]}, "counts": {"deskMet": 81, "deskTotal": 148, "std": [{"met": 54, "total": 99}, {"met": 16, "total": 26}, {"met": 11, "total": 23}], "field": 141, "fieldFile": 135, "fieldNote": 6, "fieldUp": 41}, "documents": {"DOC-001": {"id": "DOC-001", "name": "scan_001.pdf", "pages": ["دعوة لرحلة ترفيهية\nندعوكم للمشاركة في رحلة الأسرة يوم الخميس القادم إلى المزرعة. يرجى تأكيد الحضور وإحضار المأكوالت الخفيفة."], "primary": "other", "secondary": null, "reason": "لم تظهر مؤشرات كافية لأي تصنيف", "needs_review": true}, "DOC-002": {"id": "DOC-002", "name": "القوائم_المالية_2025.pdf", "pages": ["القوائم المالية للسنة المنتهية في 31ديسمبر ( 2025وهمية)\nقائمة المركز المالي :إجمالي الأصول 4.2مليون ريال وإجمالي االلتزامات 0.9مليون ريال.", "قائمة الدخل وقائمة التدفقات النقدية\nقائمة الدخل :بلغت الإيرادات 3.0مليون ريال والمصروفات 2.6مليون ريال. قائمة التدفقات النقدية :صافي النقد من الأنشطة التشغيلية 0.5مليون ريال.", "تقرير مراجع الحسابات\nرأي مراجع الحسابات :القوائم المالية تظهر بعدالة من جميع الجوانب الجوهرية. أعدت هذه القوائم لعرضها على الجمعية العمومية."], "primary": "financial", "secondary": null, "reason": "وُجدت 6 مؤشرات تخص القوائم والمستندات المالية", "needs_review": false}, "DOC-003": {"id": "DOC-003", "name": "تقرير_الحوكمة_السنوي.pdf", "pages": ["تقرير الحوكمة السنوي — 2025جمعية الأمل الخيرية (وهمي)\nيستعرض هذا التقرير أبرز ممارسات الحوكمة خالل العام الماضي.", "اجتماعات المجلس\nتم توثيق اجتماعات المجلس بمحاضر محفوظة لدى أمين السر. تم تسجيل حالتي إفصاح عن تعارض المصالح في سجل الإفصاح خالل العام.", "الجانب المالي\nبلغت الإيرادات هذا العام ما يقارب ثالثة ماليين ريال ،وبلغت المصروفات ما يقارب 2.6مليون ريال. يجري إعداد الالئحة المالية حالًيا تمهيًدا لعرضها على المجلس."], "primary": "governance", "secondary": "financial", "reason": "محتواه موزّع على نوعين: حوكمة (4 مؤشرات) ومالي (مؤشران)", "needs_review": false}, "DOC-004": {"id": "DOC-004", "name": "سياسة_تعارض_المصالح.pdf", "pages": ["سياسة تعارض المصالح — جمعية الأمل الخيرية (وهمية)\nتهدف هذه السياسة إلى تنظيم حاالت تعارض المصالح داخل الجمعية وحماية قراراتها من التأثير الشخصي. يقصد بتعارض المصالح أي حالة تتعارض فيها مصلحة عضو المجلس الشخصية مع مصلحة الجمعية.", "آلية الإفصاح\nيلتزم أعضاء مجلس الإدارة بالإفصاح عن أي مصلحة مباشرة أو غير مباشرة قد تؤثر على قرارات المجلس ،ويتم تسجيل حاالت الإفصاح في سجل خاص لدى الجمعية.", "االعتماد والمراجعة\nتعرض هذه السياسة على مجلس الإدارة العتمادها في أول اجتماع قادم. تراجع السياسة مرة كل سنتين."], "primary": "governance", "secondary": null, "reason": "وُجدت 3 مؤشرات تخص الحوكمة واللوائح والمحاضر", "needs_review": false}, "DOC-005": {"id": "DOC-005", "name": "محضر_اجتماع_المجلس.pdf", "pages": ["محضر اجتماع مجلس الإدارة الثالث — جمعية الأمل الخيرية (وهمي) عقد المجلس اجتماعه الثالث بحضور جميع الأعضاء.", "القرارات\nقرر المجلس اعتماد سياسة تعارض المصالح بالإجماع. وقع أعضاء المجلس على هذا المحضر."], "primary": "governance", "secondary": null, "reason": "وُجدت 3 مؤشرات تخص الحوكمة واللوائح والمحاضر", "needs_review": false}, "DOC-006": {"id": "DOC-006", "name": "الهيكل_التنظيمي.pdf", "pages": ["الهيكل التنظيمي — جمعية الأمل الخيرية (وهمية)\nالمدير التنفيذي: (اسم وهمي). يرتبط به مديرو الإدارات."], "primary": "governance", "secondary": null, "reason": "وُجدت مؤشرات تخص الهيكل التنظيمي والحوكمة", "needs_review": false}}, "practices": [{"code": "S1-P11", "name": "مجلس الإدارة: السياسات المعتمدة", "g": 0, "total": 11, "conds": [{"code": "S1-P11-C1", "t": "هل توجد سياسة لتعارض المصالح معتمدة من مجلس الإدارة؟", "m": "d", "pts": 0.25, "st": "ok", "ev": [{"doc_id": "DOC-004", "doc_name": "سياسة_تعارض_المصالح.pdf", "page": 1, "quote": "تهدف هذه السياسة إلى تنظيم حاالت تعارض المصالح داخل الجمعية وحماية قراراتها من التأثير الشخصي.", "strength": "يثبت", "why": "الجملة تنص على وجود سياسة لتعارض المصالح", "verification": "ok"}, {"doc_id": "DOC-005", "doc_name": "محضر_اجتماع_المجلس.pdf", "page": 2, "quote": "قرر المجلس اعتماد سياسة تعارض المصالح بالإجماع.", "strength": "يثبت", "why": "المحضر يثبت اعتماد المجلس للسياسة", "verification": "ok"}], "v": ["وجود سياسة لتعارض المصالح", "محتوى محاضر اجتماع مجلس الإدارة"], "fi": [], "nf": 2}, {"code": "S1-P11-C2", "t": "هل توجد سياسة للإبلاغ عن المخالفات وحماية مقدمي البلاغات معتمدة من مجلس الإدارة؟", "m": "d", "pts": 0.2, "st": "none", "ev": [], "v": ["وجود سياسة للإبلاغ عن المخالفات وحماية مقدمي البلاغات", "محتوى محاضر اجتماع مجلس الإدارة"], "fi": [], "nf": 2}, {"code": "S1-P11-C11", "t": "هل قام جميع العاملين في الجمعية بالتوقيع على الميثاق الأخلاقي؟", "m": "f", "pts": 0.5, "st": null, "ev": [], "v": ["محتوى المواثيق الأخلاقية الموقّعة من العاملين", "محتوى قائمة العاملين في الجمعية"], "fi": [{"t": "محتوى المواثيق الأخلاقية الموقّعة من العاملين", "f": 1, "up": null}, {"t": "محتوى قائمة العاملين في الجمعية", "f": 1, "up": null}], "nf": 2}], "dropped": 0}, {"code": "S1-P20", "name": "التقارير", "g": 0, "total": 5, "conds": [{"code": "S1-P20-C3", "t": "هل تم التعاقد مع مراجع حسابات معتمد لدى المركز أو مصنف لدى الهيئة السعودية للمراجعين والمحاسبين؟", "m": "f", "pts": 1.5, "st": null, "ev": [], "v": ["العقد بين الجمعية والمراجع الحسابات الخارجي", "ترخيص المكتب من الهيئة السعودية للمراجعين والمحاسبين"], "fi": [{"t": "العقد بين الجمعية والمراجع الحسابات الخارجي", "f": 1, "up": null}, {"t": "ترخيص المكتب من الهيئة السعودية للمراجعين والمحاسبين", "f": 1, "up": null}], "nf": 2}, {"code": "S1-P20-C4", "t": "هل يوجد تقرير سنوي مفصل عن القوائم المالية ومعتمد من مراجع حسابات خارجي و من الجمعية العمومية؟", "m": "d", "pts": 1.0, "st": "men", "ev": [{"doc_id": "DOC-002", "doc_name": "القوائم_المالية_2025.pdf", "page": 3, "quote": "رأي مراجع الحسابات :القوائم المالية تظهر بعدالة من جميع الجوانب الجوهرية.", "strength": "يذكر فقط", "why": "تثبت رأي المراجع، لكنها لا تثبت اعتماد الجمعية العمومية للتقرير", "verification": "ok"}, {"doc_id": "DOC-002", "doc_name": "القوائم_المالية_2025.pdf", "page": 3, "quote": "أعدت هذه القوائم لعرضها على الجمعية العمومية.", "strength": "يذكر فقط", "why": "تقول إن القوائم أُعدت للعرض، ولا تثبت أنها اعتُمدت", "verification": "ok"}], "v": ["محتوى التقرير السنوي المفصّل عن القوائم المالية والمعتمد من الجمعية العمومية", "محتوى محاضر اجتماعات الجمعية العمومية"], "fi": [], "nf": 2}, {"code": "S1-P20-C5", "t": "هل تم رفعه للمركز خلال الأربعة أشهر من نهاية السنة المالية؟", "m": "f", "pts": 0.5, "st": null, "ev": [], "v": ["محتوى المراسلات والخطابات التي تمت بين الجمعية والمركز"], "fi": [{"t": "محتوى المراسلات والخطابات التي تمت بين الجمعية والمركز", "f": 1, "up": null}], "nf": 1}], "dropped": 1}, {"code": "S2-P06", "name": "بيانات القائمين على الجمعية", "g": 1, "total": 3, "conds": [{"code": "S2-P06-C1", "t": "هل تم الإفصاح عن اسم المدير التنفيذي؟", "m": "b", "pts": 3.0, "st": "ok", "ev": [{"doc_id": "DOC-006", "doc_name": "الهيكل_التنظيمي.pdf", "page": 1, "quote": "المدير التنفيذي: (اسم وهمي).", "strength": "يثبت", "why": "يثبت الجزء المكتبي: اسم المدير التنفيذي موثّق في ملف الجمعية", "verification": "ok"}], "v": ["موقع اسم المدير التنفيذي المنشور على الموقع الإلكتروني للجمعية"], "fi": [{"t": "المقيّم يراجع موقع الجمعية الإلكتروني", "f": 0, "up": null}], "nf": 0}, {"code": "S2-P06-C2", "t": "هل توجد فروع أو مكاتب لدى الجمعية؟", "m": "d", "pts": 2.0, "st": "none", "ev": [], "v": ["وجود قائمة بالفروع والمكاتب التابعة للجمعية"], "fi": [], "nf": 1}], "dropped": 0}, {"code": "S3-P05", "name": "لائحة السياسات المالية", "g": 2, "total": 3, "conds": [{"code": "S3-P05-C1", "t": "هل توجد لائحة للسياسات المالية ؟", "m": "d", "pts": 2.0, "st": "men", "ev": [{"doc_id": "DOC-003", "doc_name": "تقرير_الحوكمة_السنوي.pdf", "page": 3, "quote": "يجري إعداد الالئحة المالية حالًيا تمهيًدا لعرضها على المجلس.", "strength": "يذكر فقط", "why": "تشير للائحة المالية لكنها تقول إنها قيد الإعداد، ولا تثبت وجودها", "verification": "ok"}], "v": ["وجود لائحة السياسات المالية"], "fi": [], "nf": 1}, {"code": "S3-P05-C2", "t": "هل تم اعتماد اللائحة من مجلس الإدارة؟", "m": "f", "pts": 1.0, "st": null, "ev": [], "v": ["محتوى محاضر اجتماعات مجلس الإدارة"], "fi": [{"t": "محتوى محاضر اجتماعات مجلس الإدارة", "f": 1, "up": "محضر_اجتماع_المجلس.pdf"}], "nf": 1}, {"code": "S3-P05-C3", "t": "هل هي مفعلة في واقع العمل المالي في الجمعية ؟", "m": "f", "pts": 1.0, "st": null, "ev": [], "v": ["محتوى لائحة السياسات المالية", "محتوى إجابات المعنيين", "وجود ممارسات لتفعيل السياسات المالية"], "fi": [{"t": "محتوى لائحة السياسات المالية", "f": 1, "up": null}, {"t": "المقيّم يسأل المعنيين في الجمعية", "f": 0, "up": null}, {"t": "المقيّم يشوف الممارسة في واقع العمل", "f": 0, "up": null}], "nf": 1}], "dropped": 0}, {"code": "S3-P07", "name": "تفعيل السياسات والإجراءات", "g": 2, "total": 10, "conds": [{"code": "S3-P07-C1", "t": "هل توجد سياسة لتعارض المصالح معتمدة من مجلس الإدارة؟", "m": "d", "pts": 1.0, "st": "ok", "ev": [{"doc_id": "DOC-004", "doc_name": "سياسة_تعارض_المصالح.pdf", "page": 1, "quote": "تهدف هذه السياسة إلى تنظيم حاالت تعارض المصالح داخل الجمعية وحماية قراراتها من التأثير الشخصي.", "strength": "يثبت", "why": "الجملة تنص على وجود سياسة لتعارض المصالح", "verification": "ok"}, {"doc_id": "DOC-005", "doc_name": "محضر_اجتماع_المجلس.pdf", "page": 2, "quote": "قرر المجلس اعتماد سياسة تعارض المصالح بالإجماع.", "strength": "يثبت", "why": "المحضر يثبت اعتماد المجلس للسياسة", "verification": "ok"}], "v": ["وجود سياسة لتعارض المصالح", "محتوى محاضر اجتماعات مجلس الإدارة"], "fi": [], "nf": 2}, {"code": "S3-P07-C2", "t": "هل هي مفعلة في واقع العمل المالي في الجمعية ؟", "m": "f", "pts": 1.0, "st": null, "ev": [], "v": ["محتوى سياسة تعارض المصالح", "محتوى إجابات المعنيين"], "fi": [{"t": "محتوى سياسة تعارض المصالح", "f": 1, "up": "سياسة_تعارض_المصالح.pdf"}, {"t": "المقيّم يسأل المعنيين في الجمعية", "f": 0, "up": null}], "nf": 1}], "dropped": 0}, {"code": "S3-P11", "name": "التقارير المالية", "g": 2, "total": 8, "conds": [{"code": "S3-P11-C1", "t": "هل للجمعية موازنة تقديرية و تم إعدادها بناء على الخطة التشغيلية المعتمدة للجمعية؟", "m": "f", "pts": 2.0, "st": null, "ev": [], "v": ["وجود الموازنة التقديرية"], "fi": [{"t": "وجود الموازنة التقديرية", "f": 1, "up": null}], "nf": 1}, {"code": "S3-P11-C2", "t": "هل قام المشرف المالي بإعداد التقارير المالية الدورية الربعية خلال السنة المالية الحالية والسابقة؟", "m": "d", "pts": 2.0, "st": "none", "ev": [], "v": ["محتوى التقارير المالية الدورية الربعية المعدّة من قبل المشرف المالي"], "fi": [], "nf": 1}, {"code": "S3-P11-C6", "t": "هل تم إصدار القوائم المالية للجمعية من قبل المحاسب القانوني؟", "m": "f", "pts": 2.0, "st": null, "ev": [], "v": ["محتوى القوائم المالية المعتمدة من المحاسب القانوني"], "fi": [{"t": "محتوى القوائم المالية المعتمدة من المحاسب القانوني", "f": 1, "up": "القوائم_المالية_2025.pdf"}], "nf": 1}], "dropped": 0}], "log": [{"time": "2026-11-26 04:40", "event": "رفع ملف", "detail": "scan_001.pdf (1 صفحة) صُنّف: أخرى، يحتاج مراجعة بشرية"}, {"time": "2026-11-26 04:41", "event": "رفع ملف", "detail": "القوائم_المالية_2025.pdf (3 صفحات) صُنّف: مالي"}, {"time": "2026-11-26 04:42", "event": "رفع ملف", "detail": "تقرير_الحوكمة_السنوي.pdf (3 صفحات) صُنّف: حوكمة (رئيسي) + مالي (ثانوي). حُفظ مرة وحدة ويُرسل لبحث المعيارين"}, {"time": "2026-11-26 04:42", "event": "تغيّر حالة ممارسة", "detail": "لائحة السياسات المالية (S3-P05): جديدة ← أدلة غير مكتملة (مذكور فقط، بعد رفع تقرير_الحوكمة_السنوي.pdf)"}, {"time": "2026-11-26 04:44", "event": "رفع ملف", "detail": "سياسة_تعارض_المصالح.pdf (3 صفحات) صُنّف: حوكمة"}, {"time": "2026-11-26 04:45", "event": "رفع ملف", "detail": "محضر_اجتماع_المجلس.pdf (2 صفحة) صُنّف: حوكمة"}, {"time": "2026-11-26 04:45", "event": "تغيّر حالة ممارسة", "detail": "تفعيل السياسات والإجراءات (S3-P07): جديدة ← أدلة كافية مبدئيًا (الشرط المكتبي مثبت، والشرط الميداني ينتظر الزيارة)"}, {"time": "2026-11-26 04:47", "event": "رفع ملف", "detail": "الهيكل_التنظيمي.pdf (صفحة) صُنّف: حوكمة"}]};
-/* RK-API: البيانات الحية من نفس السيرفر، وإلا العينة (فتشتغل الصفحة بدون الباك) */
+/* RK-API: live data from the same server, otherwise the sample (the page works without the backend) */
 function rkFetchKD(){try{var r=new XMLHttpRequest();r.open('GET','/api/dashboard/current',false);r.send();if(r.status!==200)return null;var d=JSON.parse(r.responseText);return ['association','score','counts','documents','practices','log'].every(function(k){return d&&d[k]!=null})?d:null}catch(e){return null}}
 var KD=rkFetchKD();window.RK_LIVE=!!KD;if(!KD)KD=KD_SAMPLE;console.log('[RK-API] مصدر البيانات: '+(window.RK_LIVE?'الباك الحي /api/dashboard/current':'العينة KD_SAMPLE'));
 var SCORE=KD.score;
@@ -441,10 +441,10 @@ G.map(function(n,i){var s=SCORE.std[i];return '<details><summary><div class="sm"
 function scr(){var l=$('log');l.scrollTop=l.scrollHeight}
 function usr(t){var d=document.createElement('div');d.className='u';d.textContent=t;$('log').appendChild(d);scr()}
 function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
-async function bot(steps,text,card,fu){busy=1;/* RK-API: text دالة = رد حقيقي بعد انتهاء الخطوات */var rkT=typeof text==='function'?text:null,rkE=null;if(!rkT){text=text.replace(/^تمام، /,'');if(text.indexOf('هلا والله')!==0)text=P()+text;}var d=document.createElement('div');d.className='a think';d.innerHTML='<div class="av">'+SP+'</div><div class="ab"><div class="ss"></div><div class="tx"></div></div>';$('log').appendChild(d);
+async function bot(steps,text,card,fu){busy=1;/* RK-API: a text function = real response after the steps finish */var rkT=typeof text==='function'?text:null,rkE=null;if(!rkT){text=text.replace(/^تمام، /,'');if(text.indexOf('هلا والله')!==0)text=P()+text;}var d=document.createElement('div');d.className='a think';d.innerHTML='<div class="av">'+SP+'</div><div class="ab"><div class="ss"></div><div class="tx"></div></div>';$('log').appendChild(d);
 var ss=d.querySelector('.ss'),tx=d.querySelector('.tx');
-for(var i=0;i<steps.length;i++){/* RK-API */if(steps[i].skip&&steps[i].skip())continue;var s=document.createElement('div');s.className='st';s.innerHTML='<i></i>'+(steps[i].t||steps[i]);ss.appendChild(s);scr();/* RK-API: خطوة حقيقية */if(steps[i].run){try{await steps[i].run()}catch(e){rkE=e;s.firstChild.textContent='✕';break}}else await wait(700);s.className='st d';s.firstChild.textContent='✓'}
-/* RK-API */if(rkT){text=rkT(rkE);if(!rkE)text=P()+text}/* RK-API: بطاقة تنحسب بعد الخطوات */if(typeof card==='function')card=rkE?null:card()
+for(var i=0;i<steps.length;i++){/* RK-API */if(steps[i].skip&&steps[i].skip())continue;var s=document.createElement('div');s.className='st';s.innerHTML='<i></i>'+(steps[i].t||steps[i]);ss.appendChild(s);scr();/* RK-API: real step */if(steps[i].run){try{await steps[i].run()}catch(e){rkE=e;s.firstChild.textContent='✕';break}}else await wait(700);s.className='st d';s.firstChild.textContent='✓'}
+/* RK-API */if(rkT){text=rkT(rkE);if(!rkE)text=P()+text}/* RK-API: card computed after the steps */if(typeof card==='function')card=rkE?null:card()
 for(var j=0;j<text.length;j++){tx.textContent+=text[j];if(j%3==0){scr();await wait(16)}}
 if(card){var c=document.createElement('div');c.className=card.indexOf('class="tiles"')>=0?'':'cd';c.innerHTML=card;d.querySelector('.ab').appendChild(c)}
 if(fu){var f2=document.createElement('div');f2.className='fu';f2.innerHTML=fu.map(function(x){return '<button onclick="ask(this.textContent)">'+x+'</button>'}).join('');d.querySelector('.ab').appendChild(f2)}
@@ -470,7 +470,7 @@ var hit=KD.practices.filter(function(p){var w=p.name.split(' ').sort(function(a,
 if(hit)return bot(['أدوّر على «'+hit.name+'» في الملفات'],'وضع «'+hit.name+'»: '+PS[pst(hit)][0]+'.',condRows(hit),FU.other);
 bot(['أدوّر في ملفات الجمعية'],'في النسخة الحقيقية بدوّر لك على الجواب داخل ملفات الجمعية وأقولك من وين جبته. جرب واحد من الأسئلة المقترحة.',null,FU.other)}
 function sub(){var i=$('q'),v=i.value.trim();if(v)ask(v);i.value='';return false}
-function pick(c){/* RK-API: ما فيه رفع جديد أثناء المعالجة، والتعدد للرفع العام فقط */if(window.rkLock)return;want=(c===-1||c==null)?null:c;$('f').multiple=window.RK_LIVE&&want===null;$('f').value='';$('f').click()}
+function pick(c){/* RK-API: no new upload while processing; multiple files only for the general upload */if(window.rkLock)return;want=(c===-1||c==null)?null:c;$('f').multiple=window.RK_LIVE&&want===null;$('f').value='';$('f').click()}
 function slotUp(key,f){var q=key.split('#'),ix=+q[1],y=allc().filter(function(z){return z.c.code===q[0]})[0];if(!y)return;var c=y.c,t=docName(c.m==='d'?c.v[ix]:c.fi[ix].t),dl=0,done;
 /* RK-API */if(window.RK_LIVE)return rkSlot(key,f,y,ix,t);
 UP[key]=f.name;
@@ -480,29 +480,29 @@ return bot(['أقرأ «'+f.name+'» وأصنّفه','أتأكد إن محتوا
 if(c.m==='d'){if(done&&c.st!=='ok'){c.st='ok';SCORE.earned+=dl;SCORE.std[y.p.g].earned+=dl;KD.counts.deskMet++;KD.counts.std[y.p.g].met++}}
 else{if(c.fi[ix])c.fi[ix].up=f.name;if(done)KD.counts.fieldUp++}
 side()})}
-/* RK-API: الرفع والتقييم الحقيقي (في وضع RK_LIVE فقط) */
+/* RK-API: real upload and evaluation (RK_LIVE mode only) */
 function rkEsc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function rkSleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
-/* RK-API: طلبات القراءة تعاد عند خطأ عابر */async function rkApi(m,u,b){if(m!=='GET')return rkApi1(m,u,b);for(var k=0;;k++){try{return await rkApi1(m,u,b)}catch(e){if(k>=4||(e.status&&e.status<500))throw e;await rkSleep(2000)}}}
+/* RK-API: read requests are retried on transient errors */async function rkApi(m,u,b){if(m!=='GET')return rkApi1(m,u,b);for(var k=0;;k++){try{return await rkApi1(m,u,b)}catch(e){if(k>=4||(e.status&&e.status<500))throw e;await rkSleep(2000)}}}
 async function rkApi1(m,u,b){var r;try{r=await fetch(u,{method:m,headers:b?{'Content-Type':'application/json'}:{},body:b?JSON.stringify(b):undefined})}catch(e){throw new Error('ما قدرت أوصل للسيرفر. تأكدوا من الاتصال وجربوا مرة ثانية.')}var j=null;try{j=await r.json()}catch(e){}if(!r.ok){var er=new Error(j&&j.detail&&j.detail.message||'صار خطأ في السيرفر ('+r.status+').');er.code=j&&j.detail&&j.detail.code;er.status=r.status;throw er}return j}
 async function rkPoll(u,ok,ms,late){var end=Date.now()+ms;for(;;){var j=await rkApi('GET',u);if(ok(j))return j;if(Date.now()>end)throw new Error(late);await rkSleep(2000)}}
-/* RK-API: حد حجم الملف قبل الرفع */var RK_MB=4;function rkSize(f){if(f.size>RK_MB*1048576)throw new Error('حجم «'+f.name+'» أكبر من '+RK_MB+' ميجا، فما رفعته. صغّروه أو قسّموه وجربوا مرة ثانية.')}
-function rkRead(f){/* RK-API: الحد اليومي */if(f.error==='daily_limit'||f.class_error==='daily_limit'){var dl=new Error('وصلنا للحد اليومي للتجربة، جرّب بكرة');dl.code='daily_limit';throw dl}if(f.status==='failed')throw new Error('ما قدرت أقرأ الملف ('+(f.error||'خطأ غير معروف')+'). تأكدوا إنه سليم وغير محمي بكلمة مرور.');if(f.class_error)throw new Error('قرأت الملف بس ما قدرت أصنّفه ('+f.class_error+'). جربوا بعد شوي.')}
+/* RK-API: file size limit before upload */var RK_MB=4;function rkSize(f){if(f.size>RK_MB*1048576)throw new Error('حجم «'+f.name+'» أكبر من '+RK_MB+' ميجا، فما رفعته. صغّروه أو قسّموه وجربوا مرة ثانية.')}
+function rkRead(f){/* RK-API: daily limit */if(f.error==='daily_limit'||f.class_error==='daily_limit'){var dl=new Error('وصلنا للحد اليومي للتجربة، جرّب بكرة');dl.code='daily_limit';throw dl}if(f.status==='failed')throw new Error('ما قدرت أقرأ الملف ('+(f.error||'خطأ غير معروف')+'). تأكدوا إنه سليم وغير محمي بكلمة مرور.');if(f.class_error)throw new Error('قرأت الملف بس ما قدرت أصنّفه ('+f.class_error+'). جربوا بعد شوي.')}
 function rkSts(){var o={};allc().forEach(function(x){o[x.c.code]=x.c.st});return o}
 function rkUps(){var n=0;Object.keys(UP).forEach(function(k){var q=k.split('#'),y=allc().filter(function(z){return z.c.code===q[0]})[0];if(y&&y.c.m!=='d'&&y.c.fi[+q[1]])y.c.fi[+q[1]].up=UP[k]});allc().forEach(function(x){var a=(x.c.fi||[]).filter(function(i){return i.f});if(a.length&&a.every(function(i){return i.up}))n++});KD.counts.fieldUp=n}
 function rkReload(){var d=rkFetchKD()||rkFetchKD();if(!d)throw new Error('انتهى التقييم بس ما قدرت أجيب النتيجة. حدّثوا الصفحة.');KD=d;SCORE=KD.score;rkUps();side();window.kBuild();dash()}
-/* codes: دالة ترجع الأكواد (تنحسب وقت التقييم). say(st) = نص الرد */
+/* codes: function returning the codes (computed at evaluation time). say(st) = response text */
 function rkRun(f,codes,say,field){var st={f:null,codes:[],before:null,after:null},n=rkEsc(f.name),L=180000,t0=0;
 var left=function(){return Math.max(2000,L-(Date.now()-t0))},late='الملف أخذ وقت أطول من المتوقع. بيكمل بالخلفية، حدّثوا الصفحة بعد شوي.';
 return bot([
 {t:'أرفع «'+n+'»',run:async function(){/* RK-API */rkSize(f);var u=await rkApi('POST','/api/files/upload-url',{filename:f.name,size:f.size});st.f=u.file;var fd=new FormData();fd.append('cacheControl','3600');fd.append('',f);var r;try{r=await fetch(u.upload.url,{method:'PUT',headers:{'x-upsert':'false'},body:fd})}catch(e){throw new Error('انقطع رفع الملف. جربوا مرة ثانية.')}if(!r.ok)throw new Error('ما قدرت أرفع الملف للمخزن ('+r.status+').');}},
-{t:'أقرأ «'+n+'»',run:async function(){/* RK-API: القراءة والتصنيف داخل هذا الطلب */await rkApi('POST','/api/files/'+st.f.id+'/complete');t0=Date.now();await rkPoll('/api/files/'+st.f.id,function(x){rkRead(x);return x.status==='read'||x.status==='classified'},left(),late)}},
+{t:'أقرأ «'+n+'»',run:async function(){/* RK-API: reading and classification within this request */await rkApi('POST','/api/files/'+st.f.id+'/complete');t0=Date.now();await rkPoll('/api/files/'+st.f.id,function(x){rkRead(x);return x.status==='read'||x.status==='classified'},left(),late)}},
 {t:'أصنّفه',run:async function(){st.f=await rkPoll('/api/files/'+st.f.id,function(x){rkRead(x);return x.status==='classified'},left(),late)}},
 {t:'أفهرس صفحاته للبحث',run:async function(){await rkApi('POST','/api/files/'+st.f.id+'/index')}},
 {t:field?'أربطه بالمتطلب الميداني':'أقيس الشروط اللي يغطيها وأتحقق من الاقتباس في الصفحة',run:async function(){st.before=rkSts();st.e0=SCORE.earned;st.codes=codes();if(st.f.primary_category==='other')st.codes=[];if(!st.codes.length)return;var v=await rkApi('POST','/api/evaluations',{codes:st.codes});st.run=await rkPoll('/api/evaluations/'+v.id,function(x){if(x.status==='failed')throw new Error('التقييم ما كمل ('+(x.error||'خطأ غير معروف')+').');return x.status==='done'},300000,'التقييم أخذ أكثر من ٥ دقائق. بيكمل بالخلفية، حدّثوا الصفحة بعد شوي.')}},
 {t:'أحدّث الدرجة',run:async function(){rkReload();st.after=rkSts()}}
 ],function(e){return e?e.message:say(st)},null,FU.up)}
-/* RK-API (خطوة 16): رفع عدة ملفات بالطابور، ورسالة وش أثبت كل ملف */
+/* RK-API: queue several uploads and report what each file proves */
 var RK_MAX=5;
 async function rkSha(f){try{if(!window.crypto||!crypto.subtle)return null;var b=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());return Array.from(new Uint8Array(b)).map(function(x){return ('0'+x.toString(16)).slice(-2)}).join('')}catch(e){return null}}
 function rkUuid(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,function(){return (Math.random()*16|0).toString(16)})}
@@ -510,17 +510,17 @@ function rkCut(t,n){t=String(t||'').replace(/\s+/g,' ').trim();return t.length>n
 function rkRow(c,ok){return '<div class="r"><span>'+rkEsc(c.text)+'<br><span class="mu sm">'+ISO(rkEsc(c.code))+(c.page?' · ص'+c.page:'')+(ok?'<br>«'+rkEsc(rkCut(c.quote,120))+'»':'<br>الناقص: '+rkEsc(c.proved_by_other?'ثبت من ملف ثاني، وهذا الملف يذكره فقط.':c.reason||'الملف يذكره فقط وما يثبته.'))+'</span></span><span class="tag '+(ok?'t-ok':'t-wn')+'">'+rkEsc(c.status_label)+'</span></div>'}
 function rkCard(F,note){var by=function(s){return F.conditions.filter(function(c){return c.status===s})},ok=by('evidence_found'),pa=by('partial');
 return '<div class="rkf" data-file="'+rkEsc(F.file_id)+'"><b>'+ISO(rkEsc(F.name))+'</b> <span class="tag">'+rkEsc(F.type_label)+'</span> <span class="mu sm">'+F.page_count+' صفحة</span>'+
-(F.duplicate?'<div class="src">هذا الملف مرفوع من قبل</div>':'')+/* RK-API: ملاحظة النسخة المطابقة */(F.note?'<div class="src">'+rkEsc(F.note)+'</div>':'')+(note?'<div class="src">'+rkEsc(note)+'</div>':'')+
+(F.duplicate?'<div class="src">هذا الملف مرفوع من قبل</div>':'')+/* RK-API: note for an identical copy */(F.note?'<div class="src">'+rkEsc(F.note)+'</div>':'')+(note?'<div class="src">'+rkEsc(note)+'</div>':'')+
 '<br><b>أثبت الملف ✅</b>'+(ok.length?ok.map(function(c){return rkRow(c,1)}).join(''):'<div class="src">ما أثبت أي شرط جديد.</div>')+
 (pa.length?'<br><b>جزئي 🟡</b>'+pa.map(function(c){return rkRow(c,0)}).join(''):'')+
 '<div class="src">فحصت وما لقيت دليل: '+F.counts.no_evidence+' شرط'+(F.errors?' · تعذّر فحص '+F.errors:'')+'</div>'+
 '<div class="src">الدرجة: '+sc1(F.score.before)+' ← '+sc1(F.score.after)+'</div></div>'}
-/* ملف واحد من الطابور. يرجّع {ok: كم شرط أثبت، err, stop: نوقف الدفعة} */
+/* One file from the queue. Returns {ok: requirements proven, err, stop: stop the batch} */
 async function rkOneFile(f,batch){var st={f:null,dup:false,ev:null,F:null,t0:0},n=rkEsc(f.name),out={ok:0,err:false,stop:false};
 var left=function(){return Math.max(2000,180000-(Date.now()-st.t0))},late='الملف أخذ وقت أطول من المتوقع. بيكمل بالخلفية، حدّثوا الصفحة بعد شوي.',dup=function(){return st.dup};
 await bot([
 {t:'أرفع «'+n+'»',run:async function(){/* RK-API */rkSize(f);var u=await rkApi('POST','/api/files/upload-url',{filename:f.name,size:f.size,sha256:await rkSha(f),batch_id:batch});st.f=u.file;if(u.duplicate){st.dup=true;return}var fd=new FormData();fd.append('cacheControl','3600');fd.append('',f);var r;try{r=await fetch(u.upload.url,{method:'PUT',headers:{'x-upsert':'false'},body:fd})}catch(e){throw new Error('انقطع رفع الملف. جربوا مرة ثانية.')}if(!r.ok)throw new Error('ما قدرت أرفع الملف للمخزن ('+r.status+').');}},
-{t:'أقرأ «'+n+'»',skip:dup,run:async function(){/* RK-API: القراءة والتصنيف داخل هذا الطلب */await rkApi('POST','/api/files/'+st.f.id+'/complete');st.t0=Date.now();await rkPoll('/api/files/'+st.f.id,function(x){if(x.error==='cost_limit'){var e=new Error('وقفت لحماية رصيدك: قراءة الملف وصلت حد التكلفة.');e.code='cost_limit';throw e}rkRead(x);return x.status==='read'||x.status==='classified'},left(),late)}},
+{t:'أقرأ «'+n+'»',skip:dup,run:async function(){/* RK-API: reading and classification within this request */await rkApi('POST','/api/files/'+st.f.id+'/complete');st.t0=Date.now();await rkPoll('/api/files/'+st.f.id,function(x){if(x.error==='cost_limit'){var e=new Error('وقفت لحماية رصيدك: قراءة الملف وصلت حد التكلفة.');e.code='cost_limit';throw e}rkRead(x);return x.status==='read'||x.status==='classified'},left(),late)}},
 {t:'أصنّفه',skip:dup,run:async function(){st.f=await rkPoll('/api/files/'+st.f.id,function(x){rkRead(x);return x.status==='classified'},left(),late)}},
 {t:'أفحص الشروط المرتبطة فيه وأتحقق من الاقتباس في الصفحة',skip:dup,run:async function(){await rkApi('POST','/api/files/'+st.f.id+'/index');st.ev=await rkApi('POST','/api/files/'+st.f.id+'/evaluate');if(st.ev.status==='started')await rkPoll('/api/evaluations/'+st.ev.run_id,function(x){if(x.status==='failed')throw new Error('التقييم ما كمل ('+(x.error||'خطأ غير معروف')+').');return x.status==='done'},300000,'التقييم أخذ أكثر من ٥ دقائق. بيكمل بالخلفية، حدّثوا الصفحة بعد شوي.')}},
 {t:'أجهّز نتيجة الملف',run:async function(){if(st.ev&&st.ev.status==='duplicate')st.dup=true;var id=st.ev&&st.ev.duplicate_of||st.f.id;st.F=await rkApi('GET','/api/files/'+id+'/findings'+(st.dup?'?duplicate=true':''));rkReload()}}
@@ -530,7 +530,7 @@ out.ok=F.counts.evidence_found;
 if(st.ev.status==='cost_stopped'){out.stop=st.ev.scope==='batch';return 'وقفت لحماية رصيدك: وصلنا حد التكلفة قبل ما أفحص شروط هذا الملف.'}
 if(st.ev.status==='no_match'){return 'ما ارتبط هذا الملف بأي شرط، فما صرفت عليه شي في الفحص.'}
 if(st.ev.status==='unclassified')return 'قريت الملف وما قدرت أصنّفه، فما أقيس عليه أي شرط لين يُراجع تصنيفه.';
-if(F.stopped){/* RK-API: الحد اليومي */var dm=(F.message||'').indexOf('الحد اليومي')>=0||(F.message||'').indexOf('للحد اليومي')>=0;out.stop=dm||st.ev.scope==='batch';return (dm?F.message:'وقفت لحماية رصيدك')+'، وهذا اللي خلص من نتيجة «'+f.name+'»:'}
+if(F.stopped){/* RK-API: daily limit */var dm=(F.message||'').indexOf('الحد اليومي')>=0||(F.message||'').indexOf('للحد اليومي')>=0;out.stop=dm||st.ev.scope==='batch';return (dm?F.message:'وقفت لحماية رصيدك')+'، وهذا اللي خلص من نتيجة «'+f.name+'»:'}
 return 'خلصت «'+f.name+'»، فحصت له '+st.ev.codes.length+' شرط مرتبط:'},
 function(){return rkCard(st.F,st.ev&&st.ev.status==='no_match'?'ما ارتبط هذا الملف بأي شرط.':st.F.message||'')},FU.up);return out}
 async function rkBatch(files,quiet){window.rkLock=1;busy=1;var extra=files.length>RK_MAX,batch=rkUuid(),ok=0,n=0,bad=0,stop=false;
@@ -545,11 +545,11 @@ function rkOther(st){return 'قريت الملف وصنّفته «أخرى»، �
 function rkOne(st,code){if(st.f.primary_category==='other')return rkOther(st);if(st.run&&st.run.items_error)return 'قريت الملف، بس صار خطأ وأنا أقيس الشرط. جربوا مرة ثانية. '+rkScore(st);var x=allc().filter(function(y){return y.c.code===code})[0],c=x.c;return (c.st==='ok'?'لقيت في الملف دليل على «'+c.t+'» ('+MN[c.m]+')، ضمن ممارسة «'+x.p.name+'». ':'«'+c.t+'»: '+(c.st==='men'?'لقيت إشارة له في الملفات، بس ما تثبته. ':'ما لقيت له دليل في الملفات. '))+rkDiff(st).t+rkScore(st)}
 function rkFile(f,code){var x=code?allc().filter(function(y){return y.c.code===code&&y.c.m!=='f'})[0]:null;
 if(x)return rkRun(f,function(){return [x.c.code]},function(st){return rkOne(st,x.c.code)});
-/* RK-API: شرط ميداني أو غير معروف: نفس مسار الرفع العام */return rkBatch([f],1)}
+/* RK-API: field or unknown requirement: same path as the general upload */return rkBatch([f],1)}
 function rkSlot(key,f,y,ix,t){var c=y.c,mark=function(){UP[key]=f.name};
 if(c.m==='f')return rkRun(f,function(){mark();return []},function(st){return 'ربطت «'+f.name+'» بـ«'+t+'». الميداني يُقيَّم بالزيارة، والملف صار جاهز لها.'},1);
 return rkRun(f,function(){mark();return [c.code]},function(st){return 'ربطت «'+f.name+'» بـ«'+t+'». '+rkOne(st,c.code)})}
-$('f').onchange=function(){/* RK-API: الرفع العام = طابور */if(window.RK_LIVE&&!want&&!busy&&!window.rkLock&&this.files.length)return rkBatch([].slice.call(this.files));var f=this.files[0];if(!f||busy)return;usr('📎 '+f.name);if(want&&String(want).indexOf('#')>0){var k=String(want);want=null;return slotUp(k,f)}/* RK-API */if(window.RK_LIVE){var rw=want;want=null;return rkFile(f,rw)}var d=dgaps(),x=want?d.filter(function(y){return y.c.code===want})[0]:null;if(!x)x=d[0];want=null;
+$('f').onchange=function(){/* RK-API: general upload = queue */if(window.RK_LIVE&&!want&&!busy&&!window.rkLock&&this.files.length)return rkBatch([].slice.call(this.files));var f=this.files[0];if(!f||busy)return;usr('📎 '+f.name);if(want&&String(want).indexOf('#')>0){var k=String(want);want=null;return slotUp(k,f)}/* RK-API */if(window.RK_LIVE){var rw=want;want=null;return rkFile(f,rw)}var d=dgaps(),x=want?d.filter(function(y){return y.c.code===want})[0]:null;if(!x)x=d[0];want=null;
 if(!x)return bot(['أقرأ «'+f.name+'»'],'وصلني الملف، وكل الشروط المكتبية عندكم عليها أدلة.');
 var c=x.c,dl=c.m==='d'?c.pts*[0.4,0.2,0.2][x.p.g]:0;
 bot(['أقرأ «'+f.name+'» وأصنّفه','أدوّر على الشروط اللي يغطيها','أتحقق من الاقتباس في الصفحة'],'لقيت في الملف دليل على «'+c.t+'» ('+MN[c.m]+')، ضمن ممارسة «'+x.p.name+'». '+(c.m==='d'?'حسبتها وصارت الدرجة '+sc1(SCORE.earned+dl)+' من 100.':'غطيت الجزء المكتبي، والدرجة ما تتغير لين يتحقق المقيّم ميدانياً.'),null,FU.up).then(function(){c.st='ok';if(c.m==='d'){SCORE.earned+=dl;SCORE.std[x.p.g].earned+=dl}if(c.m!=='f'){KD.counts.deskMet++;KD.counts.std[x.p.g].met++}side()})};
@@ -649,29 +649,29 @@ var seen=0,greeted=0,run=0;
 function T(ms){return new Promise(function(r){setTimeout(r,ms)})}
 function say(h,dots){bb.innerHTML=h+(dots?'<span class="dts"><i></i><i></i><i></i></span>':'');bb.classList.add('show')}
 function hush(){bb.classList.remove('show')}
-/* الدخول الأول: بعد شاشة الترحيب يطلّ الروبوت من حافة الشاشة */
+/* First visit: after the welcome screen the assistant peeks from the screen edge */
 window.rbShow=function(){setTimeout(function(){rb.dataset.s='peek'},700)};
-/* الرجوع من المحادثة: يطلّ من جديد بدل ما يظهر فجأة */
+/* Back from the chat: peek again instead of appearing suddenly */
 var vw0=window.vw;
 window.vw=function(v){var prev=document.querySelector('.app').getAttribute('data-v');vw0(v);
 if(prev==='chat'&&v!=='chat'&&!run){rb.dataset.s='hide';void rb.offsetWidth;setTimeout(function(){rb.dataset.s='peek'},350)}};
-/* لو فُتحت المحادثة من لوحة التحكم قبل ما يضغط على الروبوت: نرحّب بدون انتظار ثم ننفّذ الطلب */
+/* If the chat is opened from the dashboard before the assistant is tapped: greet without waiting, then run the request */
 var gc0=window.gc;
 window.gc=function(q){if(greeted)return gc0(q);greeted=1;vw('chat');var w0=window.wait;window.wait=function(){return Promise.resolve()};
 greet().then(function(){window.wait=w0;gc0(q)})};
 window.rbGo=async function(){
 if(rb.dataset.s!=='peek'||run)return;run=1;var first=!seen;seen=1;
-/* ١) يطلع جسمه كامل ويلوّح */
+/* 1) comes out fully and waves */
 rb.dataset.s='out';await T(first?800:560);
-/* ٢) يرحب */
+/* 2) greets */
 if(first){say('هلا والله! أنا ركيزة 👋');await T(1500);hush();await T(250)}
-/* ٣) يشحن القلب ويجهز المحادثة */
+/* 3) charges its heart and prepares the chat */
 say(first?'أبشر، أجهّز لك المحادثة':'أبشر 👋',first);rb.classList.add('boot');await T(first?1100:650);
-/* ٤) من قلب الروبوت تنفتح الشاشة بدائرة مع شبكة ومسح ضوئي */
+/* 4) the screen opens from the assistant's heart with a circle, grid and scan */
 var cr=rb.querySelector('.cr').getBoundingClientRect();
 rx.style.setProperty('--x',(cr.left+cr.width/2)+'px');rx.style.setProperty('--y',(cr.top+cr.height/2)+'px');
 hush();rb.dataset.s='go';rt.textContent='جاري تجهيز المحادثة…';rx.classList.add('on');await T(first?1350:850);
-/* ٥) تنكشف المحادثة وتبدأ الرسالة الترحيبية */
+/* 5) the chat is revealed and the welcome message starts */
 rt.textContent='جاهز ✓';await T(220);
 vw('chat');rx.classList.add('off');
 if(!greeted){greeted=1;greet()}

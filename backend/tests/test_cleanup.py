@@ -16,7 +16,7 @@ def plan(*files):
             "runs": [], "fks": [], "before": {}}
 
 
-# ---------------------------------------------------------------- التصنيف
+# ---------------------------------------------------------------- classification
 def test_classify_by_name():
     for name in ("TEST_لائحة.docx", "test_x.pdf", "Test_ملف.pdf"):
         assert classify(OTHER, name) == "TEST"
@@ -27,7 +27,7 @@ def test_classify_by_name():
 def test_classify_by_id():
     for prefix in ("ac768a91", "6f5a2c83", "80fe7860", "AC768A91"):
         assert classify(prefix + OTHER[8:], "ملف.pdf") == "TEST"
-    assert classify("1ac768a9" + OTHER[8:], "ملف.pdf") == "KEEP"   # البداية فقط
+    assert classify("1ac768a9" + OTHER[8:], "ملف.pdf") == "KEEP"   # Prefix only
 
 
 def test_classify_by_also():
@@ -57,7 +57,7 @@ def test_also_must_match_exactly_one_file():
             check_also([p], ids)
 
 
-# ---------------------------------------------------------------- التأكيد
+# ---------------------------------------------------------------- confirmation
 def test_confirmation_needs_exact_word():
     assert confirmed(lambda _: "DELETE") and confirmed(lambda _: " DELETE ")
     for answer in ("", "delete", "yes", "نعم", "DELETE ALL"):
@@ -74,7 +74,7 @@ def test_no_deletion_without_confirmation():
     assert execute(plan(), lambda _: "no", lambda p: calls.append("backup"), lambda p: calls.append("delete")) is False
     assert calls == []
     assert execute(plan(), lambda _: "DELETE", lambda p: calls.append("backup"), lambda p: calls.append("delete")) is True
-    assert calls == ["backup", "delete"]   # النسخة قبل الحذف
+    assert calls == ["backup", "delete"]   # Backup before deleting
 
 
 def test_failed_backup_stops_deletion():
@@ -103,13 +103,13 @@ def test_main_without_execute_never_asks_or_deletes(monkeypatch, capsys):
     monkeypatch.setattr(c, "delete_rows", lambda *a: pytest.fail("ما لازم يحذف"))
     monkeypatch.setattr(c, "render", lambda p, size: "تقرير")
     monkeypatch.setattr("sys.argv", ["cleanup_test_data"])
-    assert c.main() == 0 and modes == [True]   # اتصال قراءة فقط
+    assert c.main() == 0 and modes == [True]   # Read-only connection
     monkeypatch.setattr("sys.argv", ["cleanup_test_data", "--execute"])
     monkeypatch.setattr("builtins.input", lambda _: "لا")
     assert c.main() == 1 and modes == [True, True]
 
 
-# ---------------------------------------------------------------- المخزن
+# ---------------------------------------------------------------- storage
 def test_storage_only_removes_test_files_and_continues_after_failure():
     class Fake:
         def __init__(self):
@@ -129,7 +129,7 @@ def test_storage_only_removes_test_files_and_continues_after_failure():
     assert s.removed == ["80fe7860-1.pdf"]
 
 
-# ---------------------------------------------------------------- الحذف الكامل (تحتاج قاعدة اختبار)
+# ---------------------------------------------------------------- full delete (needs the test database)
 def test_delete_rows_keeps_real_files(client, storage, make_evaluator):  # noqa: F811
     test_id = upload(client, storage, "TEST_x.docx", make_docx(TEXT_A))
     e = make_evaluator(lambda code: found())

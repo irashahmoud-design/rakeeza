@@ -13,7 +13,7 @@ def ev(**over):
     return {**base, **over}
 
 
-# ---------------------------------------------------------------- دوال نقية
+# ---------------------------------------------------------------- pure functions
 def test_screen_status():
     assert screen_status("evidence_found", "مكتبي") == "ok"
     assert screen_status("partial", "مكتبي+ميداني") == "men"
@@ -50,7 +50,7 @@ def test_evidence_item():
                                    "why": "سبب", "verification": "ok"}
     assert evidence_item(ev(final_kind="mentions", page_corrected=True))["strength"] == "يذكر فقط"
     assert evidence_item(ev(page_corrected=True))["verification"] == "page_corrected"
-    assert evidence_item(ev(final_kind=None))["strength"] == "يثبت"  # تشغيل قبل القاضي
+    assert evidence_item(ev(final_kind=None))["strength"] == "يثبت"  # Run before the judge
 
 
 def test_build_practices():
@@ -62,7 +62,7 @@ def test_build_practices():
     c = conds[0]
     assert set(c) == {"code", "t", "m", "pts", "st", "ev", "v", "fi", "nf"}
     assert c["code"] == "S1-P01-C1" and c["st"] == "ok" and c["m"] == "d" and c["fi"] == []
-    assert len(c["ev"]) == 2                                  # غير المتحقق منه ما يظهر
+    assert len(c["ev"]) == 2                                  # Unverified evidence is hidden
     assert sum(x["m"] == "f" for x in conds) == 116 and sum(x["m"] == "b" for x in conds) == 25
     assert all(x["nf"] == len(x["v"]) > 0 for x in conds)
     assert all(len(x["fi"]) == (0 if x["m"] == "d" else x["nf"]) for x in conds)
@@ -76,13 +76,13 @@ def test_log_is_sorted_and_described():
          "uploaded_at": t(1)}
     run = {"finished_at": t(2), "total": 148, "found": 5, "partial": 20, "none": 123, "errors": 0}
     out = build_log([f, g], [run])
-    assert [x["time"] for x in out] == ["2026-11-29 04:05", "2026-11-29 05:05", "2026-11-29 06:05"]  # توقيت الرياض
+    assert [x["time"] for x in out] == ["2026-11-29 04:05", "2026-11-29 05:05", "2026-11-29 06:05"]  # Riyadh time
     assert out[0]["detail"] == "ب.pdf (2 صفحات) صُنّف: أخرى، يحتاج مراجعة بشرية"
     assert out[1]["event"] == "تقييم" and out[1]["detail"].startswith("148 شرط: مثبت 5")
     assert out[2] == {"time": "2026-11-29 06:05", "event": "رفع ملف", "detail": "أ.pdf (2 صفحات) صُنّف: حوكمة + مالي"}
 
 
-# ---------------------------------------------------------------- النقاط (تحتاج قاعدة اختبار)
+# ---------------------------------------------------------------- endpoints (need the test database)
 def test_dashboard_endpoints(client, make_evaluator):  # noqa: F811
     r = client.get("/api/evaluations/latest/dashboard")
     assert r.status_code == 404 and r.json()["detail"]["code"] == "no_completed_evaluation"
@@ -95,7 +95,7 @@ def test_dashboard_endpoints(client, make_evaluator):  # noqa: F811
         client.patch(f"/api/files/{f['id']}/classification", json={"primary_category": "governance"})
     codes = [c["code"] for c in conditions()][:1]
     run_id = e.start(codes=codes)
-    assert client.get("/api/evaluations/latest/dashboard").status_code == 404   # ما انتهى بعد
+    assert client.get("/api/evaluations/latest/dashboard").status_code == 404   # Not finished yet
     e.process(run_id)
 
     d = client.get("/api/evaluations/latest/dashboard").json()

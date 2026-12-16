@@ -8,7 +8,7 @@ from app.embeddings import Embedder, EmbeddingError, to_pgvector
 
 
 class FakeEmbeddings:
-    """عميل OpenAI حقيقي فوق MockTransport. vec(text) يحدد متجه كل نص، والرد يرجع معكوس الترتيب عمداً."""
+    """Real OpenAI client over MockTransport. vec(text) sets each text's vector; the response comes back in reverse order on purpose."""
 
     def __init__(self, vec=lambda text: [float(len(text)), 0.5], drop=0):
         from openai import OpenAI

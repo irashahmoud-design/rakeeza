@@ -1,7 +1,7 @@
-"""يكتب بيانات الشاشة لتشغيل تقييم في reports/dashboard_sample.json (ما يحتاج سيرفر).
+"""Write the dashboard data of an evaluation run to reports/dashboard_sample.json (no server needed).
 
-من مجلد backend:  python -m scripts.export_dashboard [--run RUN_ID | --current]
-بدون --run يستخدم آخر تشغيل انتهى (done). ومع --current: الملف الحي (آخر نتيجة لكل شرط).
+From backend/:  python -m scripts.export_dashboard [--run RUN_ID | --current]
+Without --run, uses the latest finished run. With --current: the live view (latest result per requirement).
 """
 import argparse
 import json

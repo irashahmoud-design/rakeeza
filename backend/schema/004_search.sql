@@ -1,8 +1,8 @@
--- الخطوة 4 و5: فهرسة الصفحات للبحث (نصي + بالمعنى). آمن تعيدين تشغيله.
+-- Search index for pages (full-text + vector). Idempotent.
 
 create extension if not exists vector;
 
-alter table pages add column if not exists norm_text       text;          -- نص مطبّع للبحث (app/textnorm.py)
+alter table pages add column if not exists norm_text       text;          -- Normalized text for search (app/textnorm.py)
 alter table pages add column if not exists embedding       vector(1536);
 alter table pages add column if not exists embedding_model text;
 alter table pages add column if not exists indexed_at      timestamptz;
@@ -11,7 +11,7 @@ alter table pages add column if not exists tsv tsvector
 
 create index if not exists pages_tsv_idx on pages using gin (tsv);
 
--- متجهات بنود الدليل (البنود نفسها في app/guide)
+-- Requirement embeddings (requirements live in app/guide)
 create table if not exists requirement_index (
   code             text primary key,
   standard_code    text,

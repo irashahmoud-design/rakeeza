@@ -1,7 +1,7 @@
-"""الخطوة 8: حساب الدرجات (مبدئي) من حالات الشروط وبنية الدرجات في الدليل.
+"""Score calculation from requirement statuses and the guide's scoring structure.
 
-الصفوف اللي تتشارك خلية درجة وحدة (score_shared=1) مجموعة وحدة، وتنحسب نقاطها مرة وحدة.
-المؤشرات المالية (S3-PERF) ما تُحسب بعد: سقفها ضمن المكتبي والمكتسب منها صفر.
+Rows sharing one score cell (score_shared=1) form a group scored once.
+Financial indicators (S3-PERF) are not scored yet: their cap counts as desk and their earned points are zero.
 """
 from functools import lru_cache
 
@@ -13,7 +13,7 @@ MET = "evidence_found"
 
 @lru_cache
 def guide_structure() -> dict:
-    """بنية الدرجات من الدليل (قراءة فقط): المعايير، وسقف المؤشرات، والممارسات بشروطها ومعاملها."""
+    """Scoring structure from the guide (read only): standards, indicator caps, and practices with their requirements and weights."""
     con = GUIDE._con()
     try:
         def rows(sql):
@@ -24,7 +24,7 @@ def guide_structure() -> dict:
             """select st.code, sum(st.score_weight * se.weight / 100.0) as max
                from sections se join standards st on st.id = se.standard_id where se.kind = 'metrics' group by st.code"""
         )
-        # المعامل = وزن المعيار × وزن القسم (قسم الممارسة من مؤشرها)
+        # Weight = standard weight × section weight (the practice's section comes from its indicator)
         practices = rows(
             """select p.id, p.code, p.number, p.domain, st.code as standard_code,
                       (st.score_weight / 100.0) * (se.weight / 100.0) as factor
@@ -44,7 +44,7 @@ def guide_structure() -> dict:
 
 
 def score_groups(conditions: list[dict]) -> list[list[dict]]:
-    """مجموعات الشروط (مرتبة بـ seq): score_shared=0 يبدأ مجموعة، و1 ينضم للي قبلها."""
+    """Requirement groups (ordered by seq): score_shared=0 starts a group, 1 joins the previous one."""
     out: list[list[dict]] = []
     for c in sorted(conditions, key=lambda c: c["seq"]):
         if c["score_shared"] and out:
@@ -55,7 +55,7 @@ def score_groups(conditions: list[dict]) -> list[list[dict]]:
 
 
 def group_earned(group: list[dict], statuses: dict) -> bool:
-    """المجموعة تكسب لو صفها الأول مكتبي، وكل صفوفها المكتبية (الصرف) مثبتة. الباقي ينتظر الزيارة وما يمنع."""
+    """A group earns its points if its first row is desk and all its desk-only rows are proven. The rest waits for the field visit and does not block."""
     if group[0]["assessment"] != "مكتبي":
         return False
     return all(statuses.get(c["code"]) == MET for c in group if c["assessment"] == "مكتبي")
@@ -66,7 +66,7 @@ def _r(x: float) -> float:
 
 
 def compute_scores(statuses: dict[str, str]) -> dict:
-    """statuses: كود الشرط -> حالته. يرجّع {"score": ..., "counts": ...}، والأرقام على 100."""
+    """statuses: requirement code -> status. Returns {"score": ..., "counts": ...}, out of 100."""
     s = guide_structure()
     std = {st["code"]: {"w": st["score_weight"], "earned": 0.0, "desk": 0.0, "both": 0.0, "field": 0.0}
            for st in s["standards"]}

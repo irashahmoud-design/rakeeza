@@ -36,7 +36,7 @@ app.include_router(dashboard_router)
 
 @app.get("/", include_in_schema=False)
 def index():
-    """واجهة ركيزة من نفس السيرفر (نفس الأصل، بدون CORS)."""
+    """Rakeeza dashboard served from the same server (same origin, no CORS)."""
     return FileResponse(INDEX, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
 

@@ -1,7 +1,7 @@
-"""فهرسة صفحات الملف المقروء: نص مطبّع للبحث النصي، ومتجه للبحث بالمعنى.
+"""Index the pages of a read file: normalized text for full-text search and a vector for semantic search.
 
-indexer.process(file_id) ما يرفع أخطاء أبداً. لو فشل OpenAI أو المفتاح ناقص نترك embedding فاضي،
-والبحث النصي يبقى شغّال. إعادة التشغيل تكمّل الناقص بس.
+indexer.process(file_id) never raises. If OpenAI fails or the key is missing, the embedding stays empty
+and full-text search still works. Re-running fills in only what is missing.
 """
 import logging
 import re
@@ -15,17 +15,17 @@ from .textnorm import MAX_NORM_CHARS, light, search_text
 
 log = logging.getLogger("rakeeza.indexer")
 
-MIN_PAGE_CHARS = 20   # صفحة أقل من كذا ما تستاهل embedding
+MIN_PAGE_CHARS = 20   # Pages shorter than this are not embedded
 
 
 class Indexer:
     def __init__(self, connect, settings, client=None):
-        self.connect = connect          # دالة ترجع اتصال Postgres جديد
+        self.connect = connect          # Returns a new Postgres connection
         self.s = settings
         self.embedder = Embedder(settings, client)
 
     def process(self, file_id) -> dict:
-        """يرجّع {"pages": عدد صفحات الملف، "embedded": اللي انعمل لها embedding الحين}."""
+        """Returns {"pages": page count, "embedded": pages embedded now}."""
         result = {"pages": 0, "embedded": 0}
         try:
             self._process(file_id, result)
@@ -38,7 +38,7 @@ class Indexer:
             f = db.execute("select status from files where id = %s", (file_id,)).fetchone()
             if not f or f["status"] not in ("read", "classified"):
                 return
-            # text_md5: لو انقرأت الصفحة من جديد أثناء انتظار OpenAI، ما نخزن متجه النص القديم
+            # text_md5: if the page was re-read while waiting for OpenAI, do not store the old text's vector
             pages = db.execute(
                 """select id, text, md5(text) as text_md5, norm_text is null as no_norm, embedding is null as no_embedding
                    from pages where file_id = %s order by page_number""",

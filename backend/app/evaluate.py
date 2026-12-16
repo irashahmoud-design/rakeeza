@@ -1,7 +1,7 @@
-"""الخطوة 6: تشغيل استخراج الأدلة على كل الشروط المكتبية وتخزين النتائج.
+"""Run evidence extraction on every desk requirement and store the results.
 
-evaluator.process(run_id) ما يرفع أخطاء أبداً، ويكمّل من حيث وقف: البنود اللي لها نتيجة يتخطاها،
-واللي نتيجتها error يعيدها. غياب الدليل لا يعني عدم الالتزام.
+evaluator.process(run_id) never raises and resumes where it stopped: requirements with a result
+are skipped and error results are retried. Missing evidence does not mean non-compliance.
 """
 import concurrent.futures as cf
 import logging
@@ -36,7 +36,7 @@ _SECRETS = [
 
 
 def _safe_error(e: Exception) -> str:
-    """نص الخطأ بدون أي مفتاح أو رابط قاعدة (ينحفظ ويظهر في الـAPI)."""
+    """Error text without keys or database URLs (it is stored and returned by the API)."""
     text = f"{type(e).__name__}: {e}"
     for pattern, repl in _SECRETS:
         text = pattern.sub(repl, text)
@@ -44,7 +44,7 @@ def _safe_error(e: Exception) -> str:
 
 
 def conditions(standards: list[str] | None = None) -> list[dict]:
-    """الشروط المكتبية (بدون المؤشرات المالية، لها خطوة خاصة)."""
+    """Desk requirements (financial indicators have their own step)."""
     return [
         r for r in desk_requirements()
         if r["requirement_type"] == "condition" and (not standards or r["standard_code"] in standards)
@@ -52,8 +52,9 @@ def conditions(standards: list[str] | None = None) -> list[dict]:
 
 
 def dedupe_pages(pages: list[dict], prefer_file=None) -> tuple[list[dict], list[dict]]:
-    """(الصفحات بدون تكرار، المحذوفة). النسخ المكررة من نفس الصفحة نبقي أولها بالترتيب.
-    prefer_file: عند تقييم ملف معيّن تاخذ صفحته مكان نسختها المطابقة، عشان الأدلة تنكتب باسمه."""
+    """(Unique pages, dropped). Duplicate copies of a page keep the first in order.
+    prefer_file: when evaluating one file, its page replaces the identical copy so evidence is recorded under it.
+    """
     at: dict[str, int] = {}
     kept, removed = [], []
     for p in pages:
@@ -70,7 +71,7 @@ def dedupe_pages(pages: list[dict], prefer_file=None) -> tuple[list[dict], list[
 
 
 def check_evidence(items: list[dict], pages: list[dict]) -> list[dict]:
-    """يربط كل دليل بصفحته ويتحقق من اقتباسه. لو مو في صفحته ولقيناه حرفياً في غيرها نصحّح الصفحة."""
+    """Attach each evidence item to its page and verify the quote. If it is not on its page but found verbatim on another, fix the page."""
     out = []
     for e in items[:MAX_EVIDENCE]:
         m = re.fullmatch(r"[Pp]?(\d+)", e["page_ref"].strip())
@@ -101,16 +102,16 @@ def check_evidence(items: list[dict], pages: list[dict]) -> list[dict]:
 
 class Evaluator:
     def __init__(self, connect, settings, retriever, extractor, judge):
-        self.connect = connect          # دالة ترجع اتصال Postgres جديد
+        self.connect = connect          # Returns a new Postgres connection
         self.s = settings
         self.retriever = retriever
         self.extractor = extractor
         self.judge = judge
 
-    # ------------------------------------------------------------ إنشاء تشغيل
+    # ------------------------------------------------------------ create a run
     def start(self, standards: list[str] | None = None, limit: int | None = None, codes: list[str] | None = None,
               file_id=None, score_before: float | None = None):
-        """codes (لو انعطت) تشغّل هذي البنود بس، وتتجاهل standards وlimit. يرفع KeyError لكود غير معروف."""
+        """codes (if given) runs only these requirements and ignores standards and limit. Raises KeyError for an unknown code."""
         if codes:
             standards = None
             unknown = set(codes) - {r["code"] for r in conditions()}
@@ -127,9 +128,9 @@ class Evaluator:
                  score_before),
             ).fetchone()["id"]
 
-    # ------------------------------------------------------------ التشغيل
+    # ------------------------------------------------------------ run
     def process(self, run_id, workers: int | None = None, on_progress=None, guard=None) -> None:
-        """guard (CostGuard): لو وصل حد التكلفة ما نبدأ شروط جديدة، ونرجّع اللي خلص."""
+        """guard (CostGuard): once the cost limit is reached, no new requirements start and finished ones are returned."""
         try:
             self._process(run_id, workers or self.s.eval_workers, on_progress, guard)
         except Exception as e:
@@ -155,11 +156,11 @@ class Evaluator:
             return self._finish_failed(run_id, "missing_openai_config")
 
         by_code = {r["code"]: r for r in conditions()}
-        prefer = {"prefer_file": run["file_id"]} if run.get("file_id") else {}   # تشغيل خاص بملف
+        prefer = {"prefer_file": run["file_id"]} if run.get("file_id") else {}   # Run scoped to one file
         todo = [c for c in run["requirement_codes"] if c not in done]
-        local = threading.local()      # كل عامل له اتصال خاص
+        local = threading.local()      # One connection per worker
         opened = []
-        daily = threading.Event()      # انتهى الحد اليومي: باقي الشروط تبقى بدون نتيجة
+        daily = threading.Event()      # Daily limit reached: remaining requirements stay without a result
 
         def worker_db():
             con = getattr(local, "con", None)
@@ -172,13 +173,13 @@ class Evaluator:
             if daily.is_set():
                 return
             if guard and not guard.start_item():
-                return   # حد التكلفة: الشرط يبقى بدون نتيجة
+                return   # Cost limit: the requirement stays without a result
             costs = []
             try:
                 self.evaluate_one(worker_db(), run_id, by_code[code], costs, guard, **prefer)
             except DailyLimitReached:
                 daily.set()
-                if costs:   # اللي انصرف على الشرط قبل ما يوقف
+                if costs:   # Spent on the requirement before it stopped
                     worker_db().execute(
                         "update evaluation_runs set cost_usd = cost_usd + %s where id = %s", (sum(costs), run_id)
                     )
@@ -208,7 +209,7 @@ class Evaluator:
         if failed_to_store:
             return self._finish_failed(run_id, f"{failed_to_store} items without result (resume the run)")
         if daily.is_set() and not run.get("file_id"):
-            return self._finish_failed(run_id, DAILY_MESSAGE)   # تشغيل ناقص، ما نعرضه كأنه مكتمل
+            return self._finish_failed(run_id, DAILY_MESSAGE)   # Incomplete run, not shown as complete
         stopped = "daily_limit" if daily.is_set() else "cost_limit" if guard and guard.stopped else None
         with self.connect() as db:
             db.execute(
@@ -216,10 +217,10 @@ class Evaluator:
                 (stopped, run_id),
             )
 
-    # ------------------------------------------------------------ بند واحد
+    # ------------------------------------------------------------ one requirement
     def evaluate_one(self, db, run_id, req: dict, costs: list | None = None, guard=None,
                      prefer_file=None) -> None:
-        """costs: قائمة نضيف لها تكلفة كل استدعاء أول ما يخلص (حتى لو فشل الباقي)."""
+        """costs: list that receives the cost of each call as soon as it finishes (even if the rest fails)."""
         costs = [] if costs is None else costs
 
         def spend(model, usage):
@@ -245,12 +246,12 @@ class Evaluator:
             )
         }
         pages = [rows[c["page_id"]] for c in found if c["page_id"] in rows]
-        if not pages:   # انمسحت الصفحات بين البحث والقراءة (إعادة قراءة الملف)
+        if not pages:   # Pages were deleted between search and read (file re-read)
             return self._store(db, run_id, req, "not_found", "no_evidence", "no_candidates", list(listed.values()), [], [])
 
         pages, removed = dedupe_pages(pages, prefer_file)
         for p in removed:
-            listed[p["page_id"]]["duplicate"] = True   # انحذفت قبل الاستخراج لأنها نسخة مكررة
+            listed[p["page_id"]]["duplicate"] = True   # Dropped before extraction as a duplicate copy
 
         parsed, usage = self.extractor.extract(req, pages)
         spend(self.extractor.model, usage)
@@ -263,7 +264,7 @@ class Evaluator:
         self._store(db, run_id, req, parsed["verdict"], status, note, list(listed.values()), evidence, usages, sum(costs))
 
     def _judge_one(self, req: dict, e: dict):
-        """يعرض الدليل على القاضي لو كان "يثبت" ومتحقق منه، ويحدد final_kind. يرجّع usage (أو None)."""
+        """Send verified 'proves' evidence to the judge and set final_kind. Returns usage (or None)."""
         e.update(judge_decision=None, judge_reason=None, judge_parts=None, final_kind="mentions")
         if e["kind"] != "proves" or e["verified"] not in ("exact", "approx"):
             return None
@@ -274,14 +275,14 @@ class Evaluator:
             raise
         except Exception:
             log.warning("judge failed: %s", req["code"], exc_info=True)
-            e["judge_decision"] = "error"   # تحفّظ: بدون قاضي ما نعتبره يثبت
+            e["judge_decision"] = "error"   # Without a judge, do not count it as proof
             return None
         e.update(judge_decision=d["decision"], judge_reason=d["reason"], judge_parts=d["parts"])
         if d["decision"] == "satisfies":
             e["final_kind"] = "proves"
         return usage
 
-    # ------------------------------------------------------------ التخزين
+    # ------------------------------------------------------------ storage
     def _store(self, db, run_id, req, verdict, status, note, candidates, evidence, usages, cost=0.0) -> None:
         with db.transaction():
             db.execute(

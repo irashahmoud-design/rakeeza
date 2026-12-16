@@ -1,9 +1,9 @@
-"""يفحص مفتاح OpenAI والنموذج قبل ما نقرأ ملفات حقيقية.
+"""Check the OpenAI key and model before reading real files.
 
-التشغيل (من مجلد backend):  python -m scripts.check_openai
+Run from backend/:  python -m scripts.check_openai
 
-- إذا OPENAI_MODEL فاضي في .env: يعرض النماذج المتاحة لحسابك، وتختارين منها.
-- إذا محدد: يجرّب يقرأ صورة فيها نص ورقم، ويطبع كم توكن استهلكت.
+- If OPENAI_MODEL is empty: list the models available to the account.
+- If set: transcribe an image with text and a number, and print the tokens used.
 """
 import io
 import re
@@ -38,7 +38,7 @@ if not s.openai_model:
 if s.openai_model not in ids:
     sys.exit(f"النموذج {s.openai_model} مو في قائمة حسابك. شغّلي السكربت وOPENAI_MODEL فاضي عشان تشوفين القائمة.")
 
-# صورة فيها نص ورقم، نشوف النموذج يقراها
+# Image with text and a number to check the model reads it
 img = Image.new("RGB", (1000, 300), "white")
 draw = ImageDraw.Draw(img)
 try:

@@ -1,4 +1,4 @@
-"""نقاط البنود المطلوب إثباتها، والصفحات المرشحة لكل بند."""
+"""Requirement endpoints and candidate pages for each requirement."""
 from typing import Literal
 from uuid import UUID
 
@@ -38,7 +38,7 @@ class CandidateOut(BaseModel):
 
 @router.get("", response_model=list[RequirementOut])
 def list_requirements(standard: Literal["S1", "S2", "S3"] | None = None, include_field: bool = False):
-    """البنود المكتبية. مع include_field=true تنضاف البنود الميدانية فقط."""
+    """Desk requirements. With include_field=true, field-only requirements are added."""
     items = list(desk_requirements(standard))
     if include_field:
         items += field_requirements(standard)

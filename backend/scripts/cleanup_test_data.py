@@ -1,12 +1,12 @@
-"""تنظيف ملفات التجربة من سوبابيس. بدون خيارات = فحص فقط (قراءة، ما يحذف شي).
+"""Remove test files from Supabase. Without options it only inspects (read-only).
 
-من مجلد backend:
-  python -m scripts.cleanup_test_data                      فحص فقط
-  python -m scripts.cleanup_test_data --also id1,id2       نعامل هذي الملفات كـTEST بعد (يكفي أول 8 من الـid)
-  python -m scripts.cleanup_test_data --execute            يعرض الجدول، ويطلب كتابة DELETE، ثم يحذف
+From backend/:
+  python -m scripts.cleanup_test_data                    inspect only
+  python -m scripts.cleanup_test_data --also id1,id2     also treat these files as TEST (first 8 chars of the id are enough)
+  python -m scripts.cleanup_test_data --execute          show the table, ask to type DELETE, then delete
 
-الحذف: ملفات TEST (مع صفحاتها وأدلتها وملفاتها في المخزن)، وكل تشغيلات التقييم ونتائجها لأنها مبنية على ملفات تجربة.
-ملفات KEEP وجدول requirement_index (بنود الدليل) ما تنلمس.
+Deletes TEST files (with their pages, evidence and stored objects) and all evaluation runs, since they are built on test files.
+KEEP files and the requirement_index table are not touched.
 """
 import argparse
 import json
@@ -29,9 +29,9 @@ class CleanupError(Exception):
     pass
 
 
-# ---------------------------------------------------------------- دوال نقية
+# ---------------------------------------------------------------- pure functions
 def parse_also(text: str | None) -> list[str]:
-    """"id1, id2" -> بدايات ids. يرفض أي شي مو بداية id، أو أقصر من 8 (عشان ما يصيد ملفات غلط)."""
+    """"id1, id2" -> id prefixes. Rejects anything that is not an id prefix or is shorter than 8 characters."""
     out = []
     for x in (text or "").split(","):
         x = x.strip().lower()
@@ -44,7 +44,7 @@ def parse_also(text: str | None) -> list[str]:
 
 
 def check_also(also: list[str], ids: list[str]) -> None:
-    """كل بداية لازم تطابق ملف واحد بالضبط."""
+    """Each prefix must match exactly one file."""
     for p in also:
         n = sum(i.lower().startswith(p) for i in ids)
         if n != 1:
@@ -52,14 +52,14 @@ def check_also(also: list[str], ids: list[str]) -> None:
 
 
 def classify(file_id: str, name: str, also: list[str] = ()) -> str:
-    """TEST أو KEEP."""
+    """TEST or KEEP."""
     fid = file_id.lower()
     is_test = name.lower().startswith("test_") or fid.startswith((*TEST_ID_PREFIXES, *also))
     return "TEST" if is_test else "KEEP"
 
 
 def confirmed(ask=input) -> bool:
-    """لازم كتابة DELETE بالضبط. أي شي ثاني (أو ما فيه إدخال) = لا."""
+    """Requires typing DELETE exactly; anything else (or no input) means no."""
     try:
         return ask("اكتبي DELETE للتأكيد (أي شي ثاني يوقف بدون حذف): ").strip() == "DELETE"
     except EOFError:
@@ -67,7 +67,7 @@ def confirmed(ask=input) -> bool:
 
 
 def execute(plan: dict, ask, backup, delete) -> bool:
-    """تأكيد، ثم نسخة احتياطية، ثم حذف. يرجّع False بدون ما يلمس شي لو ما تأكد."""
+    """Confirm, back up, then delete. Returns False without touching anything if not confirmed."""
     if not confirmed(ask):
         print("توقفت بدون حذف.")
         return False
@@ -76,7 +76,7 @@ def execute(plan: dict, ask, backup, delete) -> bool:
     return True
 
 
-# ---------------------------------------------------------------- قراءة
+# ---------------------------------------------------------------- read
 def _connect(read_only: bool):
     from app.config import get_settings
 
@@ -86,7 +86,7 @@ def _connect(read_only: bool):
 
 
 def check_cascades(con) -> list[dict]:
-    """كل مفتاح خارجي على files أو evaluation_runs لازم يكون ON DELETE CASCADE، وإلا نوقف."""
+    """Every foreign key on files or evaluation_runs must be ON DELETE CASCADE, otherwise stop."""
     fks = con.execute(
         """select con.conrelid::regclass::text as child, con.confrelid::regclass::text as parent,
                   con.confdeltype::text as on_delete
@@ -135,7 +135,7 @@ def _time(t) -> str:
 
 
 def render(plan: dict, stored_size=None) -> str:
-    """تقرير الفحص (Markdown). stored_size(path): حجم الملف في المخزن، أو None لو مو موجود."""
+    """Inspection report (Markdown). stored_size(path): stored object size, or None if missing."""
     tests = test_files(plan)
     L = ["## الملفات", "", "| التصنيف | id | الاسم | الحالة | الصفحات | تاريخ الرفع | الأدلة |", "|---|---|---|---|---|---|---|"]
     for f in plan["files"]:
@@ -168,9 +168,9 @@ def render(plan: dict, stored_size=None) -> str:
     return "\n".join(L)
 
 
-# ---------------------------------------------------------------- كتابة (مع --execute فقط)
+# ---------------------------------------------------------------- write (--execute only)
 def write_backup(con, plan: dict) -> pathlib.Path:
-    """بيانات وصفية فقط: بدون نصوص الصفحات ولا الاقتباسات ولا المتجهات."""
+    """Metadata only: no page text, quotes or vectors."""
     ids = [f["id"] for f in test_files(plan)]
     data = {
         "created_at": datetime.now(RIYADH).isoformat(timespec="seconds"),
@@ -196,7 +196,7 @@ def write_backup(con, plan: dict) -> pathlib.Path:
 
 
 def delete_rows(con, plan: dict) -> None:
-    """حذف القاعدة في معاملة وحدة. لو تأثر أي ملف KEEP يرجع كل شي."""
+    """Delete from the database in one transaction. If any KEEP file is affected, roll back."""
     ids = [f["id"] for f in test_files(plan)]
     keep = sorted(f["id"] for f in plan["files"] if f["label"] == "KEEP")
     run_ids = [r["id"] for r in plan["runs"]]
@@ -205,8 +205,8 @@ def delete_rows(con, plan: dict) -> None:
         pages_of_keep = "select count(*) as n from pages where file_id = any(%s::uuid[])"
         guide_rows = "select count(*) as n from requirement_index"
         before = (con.execute(pages_of_keep, (keep,)).fetchone()["n"], con.execute(guide_rows).fetchone()["n"])
-        con.execute("delete from evaluation_runs where id = any(%s::uuid[])", (run_ids,))   # معه النتائج والأدلة
-        con.execute("delete from files where id = any(%s::uuid[])", (ids,))                 # معه الصفحات والأدلة
+        con.execute("delete from evaluation_runs where id = any(%s::uuid[])", (run_ids,))   # Includes results and evidence
+        con.execute("delete from files where id = any(%s::uuid[])", (ids,))                 # Includes pages and evidence
         after = (con.execute(pages_of_keep, (keep,)).fetchone()["n"], con.execute(guide_rows).fetchone()["n"])
         left = {r["id"] for r in con.execute("select id::text as id from files")}
         if before != after or not set(keep) <= left or left & set(ids):
@@ -214,7 +214,7 @@ def delete_rows(con, plan: dict) -> None:
 
 
 def delete_storage(storage, plan: dict) -> list[str]:
-    """يحذف ملفات المخزن واحد واحد. اللي يفشل نسجله ونكمّل. يرجّع المسارات اللي فشلت."""
+    """Delete stored objects one by one; failures are logged and skipped. Returns the paths that failed."""
     failed = []
     for f in test_files(plan):
         try:
@@ -255,7 +255,7 @@ def main() -> int:
 
     def delete(p):
         with _connect(read_only=False) as con:
-            con.autocommit = True   # المعاملة الوحيدة هي اللي داخل delete_rows
+            con.autocommit = True   # The only transaction is inside delete_rows
             delete_rows(con, p)
             after = counts(con)
         print("\nقبل -> بعد:")

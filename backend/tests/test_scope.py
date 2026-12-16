@@ -64,7 +64,7 @@ def test_unknown_standard():
         desk_requirements("S9")
 
 
-# ---------------------------------------------------------------- نقاط البنود (بدون قاعدة)
+# ---------------------------------------------------------------- requirement endpoints (no database)
 def test_requirements_endpoint():
     api = TestClient(app)
     assert len(api.get("/api/requirements").json()) == 159
@@ -73,7 +73,7 @@ def test_requirements_endpoint():
     assert set(s3[0]) == {"code", "requirement_type", "standard_code", "text", "assessment", "field_too", "domain",
                           "indicator_name"}
     assert len(api.get("/api/requirements?include_field=true").json()) == 159 + 116
-    assert len(api.get("/api/requirements").json()) == 159  # القائمة المخزنة ما تأثرت
+    assert len(api.get("/api/requirements").json()) == 159  # The cached list is unchanged
     assert api.get("/api/requirements?standard=S9").status_code == 422
 
 

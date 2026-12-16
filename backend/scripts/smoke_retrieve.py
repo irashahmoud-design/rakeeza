@@ -1,7 +1,7 @@
-"""تجربة البحث: أفضل 3 صفحات مرشحة لستة بنود (ما يحتاج سيرفر).
+"""Retrieval check: top 3 candidate pages for six requirements (no server needed).
 
-قبلها:  python -m scripts.build_index
-التشغيل (من مجلد backend):  python -m scripts.smoke_retrieve
+First:  python -m scripts.build_index
+Run from backend/:  python -m scripts.smoke_retrieve
 """
 import sys
 
@@ -13,7 +13,7 @@ chosen = []
 
 
 def pick(standard: str, words: str) -> bool:
-    """أول بند مكتبي فيه العبارة (وما اخترناه قبل). لو مو في نص البند ندوّر في طريقة التحقق والأدلة المتوقعة."""
+    """First desk requirement containing the phrase (not already chosen). If not in the requirement text, search its verification method and expected evidence."""
     for field in ("text", "query_text"):
         for r in desk_requirements(standard):
             if normalize(words) in normalize(r[field]) and r not in chosen:
@@ -25,7 +25,7 @@ def pick(standard: str, words: str) -> bool:
     return False
 
 
-# دليل S3 يستخدم كلمة (الموازنة) بدل (الميزانية)
+# The S3 guide uses موازنة instead of ميزانية for budget
 pick("S3", "الميزانية") or pick("S3", "الموازنة")
 pick("S1", "مجلس الإدارة")
 pick("S1", "محضر")

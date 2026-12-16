@@ -1,8 +1,8 @@
-"""تحويل النصوص إلى متجهات (embeddings) بـOpenAI."""
+"""Text embeddings with OpenAI."""
 from .budget import openai_client
 
 BATCH = 64
-MAX_CHARS = 6000   # نقص النص قبل الإرسال
+MAX_CHARS = 6000   # Truncate before sending
 
 
 class EmbeddingError(Exception):
@@ -21,7 +21,7 @@ class Embedder:
         return self._client
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        """متجه لكل نص، بنفس الترتيب. يرسل دفعات حتى 64 نص."""
+        """One vector per text, in order. Sent in batches of up to 64."""
         out: list[list[float]] = []
         for i in range(0, len(texts), BATCH):
             batch = texts[i : i + BATCH]
@@ -36,5 +36,5 @@ class Embedder:
 
 
 def to_pgvector(vec) -> str:
-    """صيغة pgvector النصية "[0.1,0.2]" عشان نستخدمها مع %s::vector بدون مكتبة إضافية."""
+    """pgvector text format "[0.1,0.2]" for use with %s::vector without an extra library."""
     return "[" + ",".join(repr(float(x)) for x in vec) + "]"

@@ -1,9 +1,9 @@
-"""قراءة الملف صفحة صفحة وتخزين نص كل صفحة في جدول pages.
+"""Read a file page by page and store each page's text in the pages table.
 
-reader.process(file_id) هو كل المنطق. هو لا يعرف مين شغّله، فنقدر نبدّل طريقة التشغيل
-(داخل الطلب نفسه الحين، لأن Vercel يوقف أي شي بعد الرد) بدون ما نغيّر شي هنا.
+reader.process(file_id) holds all the logic and does not depend on how it is triggered
+(currently within the request, since Vercel stops work after the response).
 
-يقدر يكمل من حيث وقف: لو فشلت صفحتين من 40، إعادة التشغيل تقرأ الصفحتين بس.
+It resumes where it stopped: if 2 of 40 pages fail, a re-run reads only those 2.
 """
 import concurrent.futures as cf
 import hashlib
@@ -30,17 +30,17 @@ log = logging.getLogger("rakeeza.reader")
 
 
 def _clean(text: str) -> str:
-    return (text or "").replace("\x00", "")  # Postgres يرفض هذا الرمز
+    return (text or "").replace("\x00", "")  # Postgres rejects this character
 
 
 class Reader:
     def __init__(self, connect, storage, transcriber, settings):
-        self.connect = connect          # دالة ترجع اتصال Postgres جديد
+        self.connect = connect          # Returns a new Postgres connection
         self.storage = storage
         self.transcriber = transcriber
         self.s = settings
 
-    # ------------------------------------------------------------ الدخول
+    # ------------------------------------------------------------ entry point
     def process(self, file_id) -> None:
         try:
             self._process(file_id)
@@ -50,7 +50,7 @@ class Reader:
 
     def _process(self, file_id) -> None:
         with self.connect() as db:
-            # نحجز الملف: لو أحد ثاني يقرأه الحين أو انقرأ خلاص، ما نسوي شي
+            # Claim the file: if someone else is reading it or it is already read, do nothing
             row = db.execute(
                 """update files set status = 'reading', error = null
                    where id = %s and status in ('uploaded', 'failed')
@@ -66,7 +66,7 @@ class Reader:
                 log.exception("download failed: %s", file_id)
                 return self._set_failed(db, file_id, "download_failed")
 
-            # بصمة المحتوى لكشف الملف المكرر (من الملف الفعلي، مو من كلام المتصفح)
+            # Content hash for duplicate detection (from the actual file, not the browser's claim)
             db.execute("update files set content_hash = %s where id = %s", (hashlib.sha256(data).hexdigest(), file_id))
 
             try:
@@ -88,7 +88,7 @@ class Reader:
                 return self._set_failed(db, file_id, "failed_pages:" + ",".join(map(str, failed)))
             db.execute("update files set status = 'read', error = null where id = %s", (file_id,))
 
-    # ------------------------------------------------------------ الأنواع
+    # ------------------------------------------------------------ file types
     def _read_pdf(self, db, file_id, data) -> list[int]:
         doc = open_pdf(data)
         try:
@@ -112,19 +112,19 @@ class Reader:
     def _read_docx(self, db, file_id, data) -> list[int]:
         text = docx_text(data)
         db.execute("update files set page_count = 1 where id = %s", (file_id,))
-        self._save_page(db, file_id, 1, text, None, "docx")  # Word ما فيه صفحات ثابتة: نخزنه كصفحة وحدة
+        self._save_page(db, file_id, 1, text, None, "docx")  # Word has no fixed pages: stored as a single page
         return []
 
     def _read_xlsx(self, db, file_id, data) -> list[int]:
         sheets = xlsx_sheets(data)
         db.execute("update files set page_count = %s where id = %s", (len(sheets), file_id))
         for i, (title, text) in enumerate(sheets, start=1):
-            self._save_page(db, file_id, i, text, title, "xlsx")  # كل ورقة = "صفحة"
+            self._save_page(db, file_id, i, text, title, "xlsx")  # Each sheet is a page
         return []
 
-    # ------------------------------------------------------------ مشترك
+    # ------------------------------------------------------------ shared
     def _transcribe(self, db, file_id, todo: list[int], render) -> list[int]:
-        """يقرأ الصفحات بـOpenAI، عدة صفحات بنفس الوقت. يرجّع أرقام الصفحات اللي فشلت."""
+        """Read pages with OpenAI, several at a time. Returns the page numbers that failed."""
         if not todo:
             return []
         if not (self.s.openai_api_key and self.s.openai_model):
@@ -139,7 +139,7 @@ class Reader:
                 futures, cost, daily = {}, 0.0, False
                 for p in todo[i : i + workers * 2]:
                     try:
-                        image = render(p)  # الرسم بالخيط الرئيسي، لأن مكتبة PDF ما تتحمل الخيوط
+                        image = render(p)  # Render on the main thread; the PDF library is not thread-safe
                     except Exception:
                         log.warning("render failed: page %s", p, exc_info=True)
                         failed.append(p)
@@ -150,7 +150,7 @@ class Reader:
                     try:
                         text, page_cost = fut.result()
                     except DailyLimitReached:
-                        daily = True   # الصفحات اللي خلصت تنحفظ، والباقي يكمل بكرة
+                        daily = True   # Finished pages are saved; the rest continue tomorrow
                         continue
                     except Exception:
                         log.warning("transcribe failed: page %s", p, exc_info=True)
@@ -165,7 +165,7 @@ class Reader:
         return sorted(failed)
 
     def _transcribe_page(self, image, page_number) -> tuple[str, float]:
-        """(نص الصفحة، تكلفتها). تنقرأ التكلفة من نفس الخيط اللي قرأ الصفحة."""
+        """(Page text, its cost). The cost is read on the same thread that read the page."""
         text = self.transcriber.transcribe(image, page_number)
         usage = getattr(self.transcriber, "thread_usage", lambda: None)()
         return text, usage_cost(self.s.openai_model, usage)
@@ -176,7 +176,7 @@ class Reader:
 
     def _save_page(self, db, file_id, number, text, label, method) -> None:
         text = _clean(text)
-        # لو تغيّر نص الصفحة نصفّر الـembedding القديم، والفهرسة تحسبه من جديد
+        # If the page text changed, clear the old embedding so indexing recomputes it
         db.execute(
             """insert into pages (file_id, page_number, label, text, method, norm_text)
                values (%s, %s, %s, %s, %s, %s)

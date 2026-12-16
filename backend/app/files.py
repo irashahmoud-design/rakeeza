@@ -1,12 +1,12 @@
-"""الخطوات 1 و2 و3 و5: رفع الملفات وتخزينها، ثم قراءتها صفحة صفحة، ثم تصنيفها وفهرستها للبحث.
+"""Upload and storage, then page-by-page reading, classification and search indexing.
 
-المسار:
-  1) الشاشة تطلب رابط رفع         -> POST /api/files/upload-url
-  2) المتصفح يرفع الملف مباشرة لسوبابيس (مو عن طريق السيرفر)
-  3) الشاشة تبلّغنا إن الرفع خلص   -> POST /api/files/{id}/complete
-     وداخل نفس الطلب ينقرأ الملف ويتصنّف ويتفهرس (status: reading ثم read ثم classified)
-  4) تعرض الشاشة التقدم من GET /api/files (pages_read من page_count)
-  5) بعد القراءة يتصنّف الملف (status: classified)، وتقدر الشاشة تعدّله يدوياً
+Flow:
+  1) the page requests an upload URL     -> POST /api/files/upload-url
+  2) the browser uploads straight to Supabase (not through the server)
+  3) the page reports the upload is done -> POST /api/files/{id}/complete
+     and the file is read, classified and indexed in the same request (status: reading, read, classified)
+  4) the page shows progress from GET /api/files (pages_read of page_count)
+  5) the classification can be changed by hand
 """
 from datetime import datetime
 from typing import Literal
@@ -27,7 +27,7 @@ from .storage import get_storage
 
 router = APIRouter(prefix="/api/files", tags=["files"])
 
-# الامتداد -> (نوع الملف عندنا، نوع المحتوى)
+# extension -> (file type, content type)
 ALLOWED = {
     "pdf": ("pdf", "application/pdf"),
     "png": ("image", "image/png"),
@@ -41,7 +41,7 @@ ALLOWED = {
 class UploadRequest(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     size: int = Field(gt=0)
-    # الرفع العام يرسلهم: بصمة المحتوى (لكشف المكرر قبل الرفع)، ودفعة الرفع (لحد التكلفة)
+    # Sent by the public upload: content hash (duplicate check before upload) and upload batch (cost limit)
     sha256: str | None = Field(default=None, pattern="^[0-9a-f]{64}$")
     batch_id: UUID | None = None
 
@@ -103,7 +103,7 @@ class UploadInfo(BaseModel):
 
 class UploadResponse(BaseModel):
     file: FileOut
-    upload: UploadInfo | None   # فاضي لو الملف مكرر (ما يحتاج رفع)
+    upload: UploadInfo | None   # Empty for a duplicate (no upload needed)
     duplicate: bool = False
 
 
@@ -113,7 +113,7 @@ class EvaluateOut(BaseModel):
     run_id: UUID | None = None
     codes: list[str] = []
     duplicate_of: UUID | None = None
-    scope: Literal["file", "batch"] | None = None   # أي حد تكلفة وصلنا
+    scope: Literal["file", "batch"] | None = None   # Which cost limit was reached
 
 
 class FindingCondition(BaseModel):
@@ -158,7 +158,7 @@ def _err(status: int, code: str, message: str) -> HTTPException:
 
 
 def _clean_name(filename: str) -> str:
-    # نشيل أي مسار ("../../x.pdf" يصير "x.pdf") ونبقي الاسم العربي كما هو
+    # Strip any path ("../../x.pdf" becomes "x.pdf") and keep the Arabic name as is
     return filename.replace("\\", "/").split("/")[-1].strip()
 
 
@@ -167,7 +167,7 @@ def _get(db, file_id: UUID):
 
 
 def _process_file(reader, classifier, indexer, file_id: UUID, force: bool = False) -> None:
-    """قراءة ثم تصنيف ثم فهرسة. لو فشلت القراءة الباقي ما يسوي شي."""
+    """Read, then classify, then index. If reading fails, the rest is skipped."""
     reader.process(file_id)
     classifier.process(file_id, force=force)
     indexer.process(file_id)
@@ -187,16 +187,16 @@ def create_upload_url(
         raise _err(413, "too_large", f"حجم الملف أكبر من {get_settings().upload_limit_mb} ميجا. صغّروه أو قسّموه وجربوا مرة ثانية.")
 
     original = earlier_copy(db, req.sha256)
-    if original:   # نفس المحتوى مرفوع من قبل: ما نرفعه ولا نصرف شي
+    if original:   # Same content already uploaded: no upload and no spend
         return {"file": _get(db, original), "upload": None, "duplicate": True}
-    budget.ensure()   # الحد اليومي: نوقف قبل الرفع
+    budget.ensure()   # Daily limit: stop before uploading
     if req.batch_id and batch_spent(db, req.batch_id) >= get_settings().batch_cost_limit:
         raise _err(409, "cost_limit", STOP_MESSAGE)
 
     kind, mime = ALLOWED[ext]
     file_id = uuid4()
-    # مسار التخزين إنجليزي بالكامل، لأن سوبابيس ممكن يرفض أسماء الملفات العربية.
-    # الاسم العربي الأصلي ينحفظ في الجدول ويظهر للمستخدم.
+    # Storage paths are ASCII only, since Supabase may reject Arabic file names.
+    # The original Arabic name is stored in the table and shown to the user.
     path = f"{file_id}.{ext}"
 
     db.execute(
@@ -240,7 +240,7 @@ def complete_upload(
         (size, file_id),
     )
 
-    # القراءة ثم التصنيف ثم الفهرسة داخل الطلب نفسه (Vercel يوقف أي شي بعد الرد)
+    # Read, classify and index within the request (Vercel stops work after the response)
     _process_file(reader, classifier, indexer, file_id)
     return _get(db, file_id)
 
@@ -255,16 +255,17 @@ def read_again(
     indexer=Depends(get_indexer),
     budget=Depends(get_budget),
 ):
-    """يعيد قراءة الملف. بدون force: يكمّل الصفحات اللي فشلت فقط.
-    مع force=true: يمسح الصفحات ويقرأ الملف من الصفر (ويفيد إذا علّقت القراءة)،
-    ويعيد تصنيفه حتى لو كان يدوياً."""
+    """Re-read the file. Without force: only the failed pages.
+    With force=true: delete the pages and read from scratch (useful if reading got stuck),
+    and reclassify even a manual classification.
+    """
     row = _get(db, file_id)
     if not row:
         raise _err(404, "not_found", "الملف غير موجود.")
     if row["status"] == "pending_upload":
         raise _err(409, "not_uploaded", "الملف ما انرفع بعد.")
 
-    budget.ensure()   # قبل المسح: لو انتهى الحد ما نضيّع الصفحات المقروءة
+    budget.ensure()   # Before deleting: if the limit is reached, keep the pages already read
     if force:
         db.execute("delete from pages where file_id = %s", (file_id,))
         db.execute("update files set status = 'failed', error = null where id = %s", (file_id,))
@@ -285,8 +286,9 @@ def classify_file(
     classifier=Depends(get_classifier),
     budget=Depends(get_budget),
 ):
-    """يصنّف الملف مباشرة. لو فشل التصنيف الرد 200 والسبب في class_error.
-    مع force=true: يعيد التصنيف حتى لو كان يدوياً."""
+    """Classify the file now. On failure the response is 200 with the reason in class_error.
+    With force=true: reclassify even a manual classification.
+    """
     row = _get(db, file_id)
     if not row:
         raise _err(404, "not_found", "الملف غير موجود.")
@@ -307,7 +309,7 @@ def evaluate_file(
     evaluator=Depends(get_file_evaluator),
     budget=Depends(get_budget),
 ):
-    """يقيّم الشروط الناقصة المرتبطة بهذا الملف فقط، ويرجع الرد بعد ما يخلص. لو ما فيه شروط مرتبطة ما يستدعي OpenAI."""
+    """Evaluate only the unmet requirements linked to this file and respond when done. No linked requirements, no OpenAI call."""
     row = db.execute("select * from files where id = %s", (file_id,)).fetchone()
     if not row:
         raise _err(404, "not_found", "الملف غير موجود.")
@@ -319,7 +321,7 @@ def evaluate_file(
            order by started_at desc limit 1""",
         (file_id,),
     ).fetchone()
-    if running:   # ما نشغّل نفس الملف مرتين
+    if running:   # Never process the same file twice at once
         return {"status": "started", "run_id": running["id"], "codes": running["requirement_codes"]}
 
     plan = evaluator.plan(db, row)
@@ -336,7 +338,7 @@ def evaluate_file(
 
 @router.get("/{file_id}/findings", response_model=FindingsOut)
 def file_findings(file_id: UUID, duplicate: bool = False, db=Depends(get_db)):
-    """وش أثبت هذا الملف. duplicate=true: جاية من رفع مكرر، فنرجّع نتيجته السابقة بعلامتها."""
+    """What this file proves. duplicate=true: from a duplicate upload, so the earlier result is returned and flagged."""
     row = db.execute("select * from files where id = %s", (file_id,)).fetchone()
     if not row:
         raise _err(404, "not_found", "الملف غير موجود.")
@@ -346,7 +348,7 @@ def file_findings(file_id: UUID, duplicate: bool = False, db=Depends(get_db)):
 
 @router.post("/{file_id}/index", response_model=IndexOut)
 def index_file(file_id: UUID, db=Depends(get_db), indexer=Depends(get_indexer)):
-    """يفهرس صفحات الملف للبحث (يكمّل الناقص بس)."""
+    """Index the file's pages for search (only what is missing)."""
     row = _get(db, file_id)
     if not row:
         raise _err(404, "not_found", "الملف غير موجود.")
@@ -357,7 +359,7 @@ def index_file(file_id: UUID, db=Depends(get_db), indexer=Depends(get_indexer)):
 
 @router.patch("/{file_id}/classification", response_model=FileOut)
 def set_classification(file_id: UUID, req: ClassificationUpdate, db=Depends(get_db)):
-    """تصنيف يدوي. بعده التصنيف التلقائي ما يكتب فوقه إلا بـforce."""
+    """Manual classification. Automatic classification will not overwrite it without force."""
     if not _get(db, file_id):
         raise _err(404, "not_found", "الملف غير موجود.")
     updated = db.execute(

@@ -1,8 +1,8 @@
--- الخطوة 6ب: قرار القاضي على كل دليل. آمن تعيدين تشغيله.
+-- Judge decision for each evidence item. Idempotent.
 
-alter table evidence add column if not exists judge_decision text;   -- فاضي = ما انعرض على القاضي
+alter table evidence add column if not exists judge_decision text;   -- Empty = not sent to the judge
 alter table evidence add column if not exists judge_reason   text;
-alter table evidence add column if not exists final_kind     text;   -- النوع بعد القاضي
+alter table evidence add column if not exists final_kind     text;   -- Kind after the judge
 
 alter table evidence drop constraint if exists evidence_judge_decision_check;
 alter table evidence add constraint evidence_judge_decision_check

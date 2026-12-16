@@ -1,8 +1,8 @@
-"""حد الصرف اليومي على OpenAI (DAILY_BUDGET_USD)، لأن رابط الموقع عام.
+"""Daily OpenAI spend limit (DAILY_BUDGET_USD), since the site is public.
 
-كل عميل OpenAI في التطبيق يطلع من openai_client، فما فيه استدعاء يفلت من الحد.
-قبل كل استدعاء نحجز مبلغ في قاعدة البيانات (أمر واحد ذرّي، فيشتغل مع عدة نسخ من السيرفر)، وبعده نبدّل
-الحجز بالتكلفة الفعلية. لو قاعدة البيانات ما ردّت ما نستدعي OpenAI.
+Every OpenAI client in the app comes from openai_client, so no call bypasses the limit.
+Before each call an amount is reserved in the database (one atomic statement, safe across
+server instances), then replaced with the actual cost. No database answer, no OpenAI call.
 """
 import logging
 from functools import lru_cache
@@ -14,9 +14,9 @@ from .db import connect_db
 log = logging.getLogger("rakeeza.budget")
 
 DAILY_MESSAGE = "وصلنا للحد اليومي للتجربة، جرّب بكرة"
-RESERVE_USD = 0.05             # حجز استدعاء نصي أو صورة لين نعرف تكلفته
+RESERVE_USD = 0.05             # Reservation for a text or image call until its cost is known
 EMBED_RESERVE_USD = 0.005
-TODAY = "(now() at time zone interval '3 hours')::date"   # الرياض +3 دائماً
+TODAY = "(now() at time zone interval '3 hours')::date"   # Riyadh is always UTC+3
 
 
 class DailyLimitReached(Exception):
@@ -26,7 +26,7 @@ class DailyLimitReached(Exception):
 
 class DailyBudget:
     def __init__(self, connect, limit: float):
-        self.connect = connect          # دالة ترجع اتصال Postgres جديد
+        self.connect = connect          # Returns a new Postgres connection
         self.limit = limit
 
     def spent(self) -> float:
@@ -35,12 +35,12 @@ class DailyBudget:
         return r["usd"] if r else 0.0
 
     def ensure(self) -> None:
-        """يرفع DailyLimitReached لو ما بقي يكفي لاستدعاء واحد."""
+        """Raise DailyLimitReached if what is left does not cover one call."""
         if self.spent() + RESERVE_USD > self.limit:
             raise DailyLimitReached
 
     def reserve(self, usd: float):
-        """يحجز المبلغ ويرجّع اليوم اللي انحجز فيه، أو يرفع DailyLimitReached."""
+        """Reserve the amount and return its day, or raise DailyLimitReached."""
         with self.connect() as db:
             r = db.execute(
                 f"""insert into openai_daily_spend as d (day, usd, calls)
@@ -56,7 +56,7 @@ class DailyBudget:
         return r["day"]
 
     def settle(self, day, reserved: float, actual: float) -> None:
-        """يبدّل الحجز بالتكلفة الفعلية. لو فشل يبقى الحجز محسوب (تحفّظ)."""
+        """Replace the reservation with the actual cost. On failure the reservation stays counted."""
         try:
             with self.connect() as db:
                 db.execute(
@@ -71,7 +71,7 @@ class DailyBudget:
         try:
             r = fn(**kwargs)
         except Exception as e:
-            # رد خطأ من الـAPI (400/429/500) ما ينحسب. أما انقطاع المهلة فممكن انحسب، فيبقى الحجز
+            # API error responses (400/429/500) are not billed; a timeout may be, so the reservation stays
             if getattr(e, "status_code", None):
                 self.settle(day, reserve, 0.0)
             raise
@@ -91,7 +91,7 @@ class _Guarded:
 
 
 class GuardedOpenAI:
-    """نفس شكل عميل OpenAI للي نستخدمه فقط: responses.create وembeddings.create."""
+    """Same interface as the OpenAI client, for the calls we use: responses.create and embeddings.create."""
 
     def __init__(self, client, budget: DailyBudget):
         self.responses = _Guarded(client.responses.create, budget, RESERVE_USD, usage_cost)

@@ -1,4 +1,4 @@
-"""قراءة صفحة (صورة) بـOpenAI وإرجاع نصها."""
+"""Transcribe a page image with OpenAI and return its text."""
 import base64
 import threading
 
@@ -27,8 +27,8 @@ class Transcriber:
     def __init__(self, settings, client=None):
         self.s = settings
         self._client = client
-        self._local = threading.local()   # الصفحات تنقرأ بعدة خيوط
-        self.last_usage = None  # للفحص فقط (python -m scripts.check_openai)
+        self._local = threading.local()   # Pages are read on several threads
+        self.last_usage = None  # For checks only (python -m scripts.check_openai)
 
     @property
     def client(self):
@@ -37,7 +37,7 @@ class Transcriber:
         return self._client
 
     def thread_usage(self):
-        """توكنز آخر صفحة قرأها هذا الخيط."""
+        """Tokens of the last page read by this thread."""
         return getattr(self._local, "usage", None)
 
     def transcribe(self, image_jpeg: bytes, page_number: int | None = None) -> str:
@@ -54,7 +54,7 @@ class Transcriber:
                 }
             ],
             max_output_tokens=self.s.openai_max_output_tokens,
-            store=False,  # ما نبي OpenAI يحتفظ بنسخة من الصفحات في حسابنا
+            store=False,  # Do not let OpenAI store the pages
         )
         if self.s.openai_reasoning_effort:
             kwargs["reasoning"] = {"effort": self.s.openai_reasoning_effort}

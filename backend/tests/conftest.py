@@ -1,5 +1,5 @@
-"""الاختبارات تحتاج Postgres محلي (أي واحد، بترميز UTF8). حددي رابطه في TEST_DATABASE_URL.
-مثال:  TEST_DATABASE_URL=postgresql://postgres@localhost:5432/rakeeza_test pytest
+"""Tests need a local Postgres (any, UTF8 encoding), set in TEST_DATABASE_URL.
+Example:  TEST_DATABASE_URL=postgresql://postgres@localhost:5432/rakeeza_test pytest
 """
 import os
 import pathlib
@@ -12,7 +12,7 @@ from psycopg.rows import dict_row
 
 TEST_DB = os.environ.get("TEST_DATABASE_URL")
 
-# إعدادات وهمية قبل ما نستورد التطبيق (سوبابيس وOpenAI الحقيقيين ما يُستخدمون بالاختبارات)
+# Fake settings before importing the app (real Supabase and OpenAI are never used in tests)
 os.environ["DATABASE_URL"] = TEST_DB or "postgresql://unused"
 os.environ.setdefault("SUPABASE_URL", "http://unused.local")
 os.environ.setdefault("SUPABASE_SERVICE_KEY", "unused")
@@ -34,7 +34,7 @@ SCHEMA = pathlib.Path(__file__).parent.parent / "schema"
 
 
 class FakeStorage:
-    """بديل عن سوبابيس: يحفظ الملفات بالذاكرة."""
+    """Stand-in for Supabase storage: keeps files in memory."""
 
     def __init__(self):
         self.objects: dict[str, bytes] = {}
@@ -53,15 +53,15 @@ class FakeStorage:
         self.objects.pop(path, None)
 
     def put(self, path, data):
-        """تمثّل رفع المتصفح. رقم = ملف وهمي بهذا الحجم، وbytes = محتوى حقيقي."""
+        """Simulates a browser upload. A number = fake file of that size; bytes = real content."""
         self.objects[path] = b"x" * data if isinstance(data, int) else data
 
 
 class FakeTranscriber:
-    """بديل عن OpenAI: يرجّع نص ثابت لكل صفحة، ويقدر يفشّل صفحات معيّنة."""
+    """Stand-in for OpenAI: returns fixed text per page and can fail chosen pages."""
 
     def __init__(self):
-        self.calls = []  # (رقم الصفحة، حجم الصورة، أول 3 بايت)
+        self.calls = []  # (page number, image size, first 3 bytes)
         self.fail_pages = set()
         self._lock = threading.Lock()
 
@@ -74,28 +74,28 @@ class FakeTranscriber:
 
 
 class NullReader:
-    """في اختبارات الخطوة 1 ما نبي القراءة تشتغل."""
+    """Upload tests do not run the reader."""
 
     def process(self, file_id):
         pass
 
 
 class NullClassifier:
-    """في اختبارات الخطوتين 1 و2 ما نبي التصنيف يشتغل (الحالة تبقى read)."""
+    """Upload and reading tests do not run the classifier (status stays read)."""
 
     def process(self, file_id, force=False):
         pass
 
 
 class NullIndexer:
-    """في الاختبارات القديمة ما نبي الفهرسة تشتغل."""
+    """Older tests do not run the indexer."""
 
     def process(self, file_id):
         return {"pages": 0, "embedded": 0}
 
 
 class NullBudget:
-    """الحد اليومي مختبر لحاله في test_budget."""
+    """The daily limit is tested on its own in test_budget."""
 
     def ensure(self):
         pass
@@ -124,7 +124,7 @@ def transcriber():
 
 @pytest.fixture
 def make_reader(storage, transcriber):
-    """مصنع قارئ حقيقي (بقاعدة الاختبار) مع OpenAI وهمي. تقدرين تعدّلين الإعدادات: make_reader(max_pages=2)."""
+    """Factory for a real reader (on the test database) with a fake OpenAI. Settings can be overridden: make_reader(max_pages=2)."""
 
     def _make(**settings_overrides):
         settings = get_settings().model_copy(update=settings_overrides)
@@ -135,7 +135,7 @@ def make_reader(storage, transcriber):
 
 @pytest.fixture
 def make_classifier():
-    """مصنع مصنِّف حقيقي (بقاعدة الاختبار) مع عميل OpenAI وهمي."""
+    """Factory for a real classifier (on the test database) with a fake OpenAI client."""
 
     def _make(openai_client=None, **settings_overrides):
         settings = get_settings().model_copy(update={"openai_reasoning_effort": "", **settings_overrides})
@@ -172,7 +172,7 @@ def _has_vector(con) -> bool:
 
 @pytest.fixture
 def vector(client):
-    """للاختبارات اللي تحتاج pgvector: تنتخطّى لو مو متوفر."""
+    """For tests that need pgvector: skipped if it is not available."""
     with test_connect() as con:
         if not _has_vector(con):
             pytest.skip("pgvector مو متوفر في قاعدة الاختبار")
@@ -193,7 +193,7 @@ def client(storage):
         has_vector = _has_vector(con)
         for sql in sorted(SCHEMA.glob("*.sql")):
             text = sql.read_text(encoding="utf-8")
-            if not has_vector:  # بدون pgvector: الأعمدة نص عادي، عشان باقي الاختبارات تشتغل
+            if not has_vector:  # Without pgvector the columns are plain text, so the other tests still run
                 text = text.replace("create extension if not exists vector;", "").replace("vector(1536)", "text")
             con.execute(text)
 

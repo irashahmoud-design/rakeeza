@@ -1,6 +1,6 @@
-"""الخطوة 4: قائمة المطلوب إثباته من الدليل، ووين ندوّر عن دليل كل معيار.
+"""What must be proven from the guide, and where to look for each standard's evidence.
 
-النتائج مخزنة (الدليل ثابت)، فلا تعدّلين القوائم والقواميس الراجعة من هنا.
+Results are cached (the guide is fixed), so do not mutate the returned lists and dicts.
 """
 from functools import lru_cache
 
@@ -32,13 +32,13 @@ def _item(r: dict) -> dict:
 
 @lru_cache
 def desk_requirements(standard: str | None = None) -> list[dict]:
-    """البنود اللي لها تقييم مكتبي (يعني ندوّر لها عن دليل في الملفات)."""
+    """Requirements assessed from documents (evidence is searched in the files)."""
     return [_item(r) for r in GUIDE.list_requirements(standard) if r["assessment"] in DESK]
 
 
 @lru_cache
 def field_requirements(standard: str | None = None) -> list[dict]:
-    """البنود الميدانية فقط (ما لها دليل في الملفات)."""
+    """Field-only requirements (no evidence in the files)."""
     return [_item(r) for r in GUIDE.list_requirements(standard) if r["assessment"] == FIELD_ONLY]
 
 
@@ -48,16 +48,16 @@ def field_only_count(standard: str | None = None) -> int:
 
 @lru_cache
 def scope_roles(standard: str) -> dict[str, str]:
-    """مثل {"governance": "primary", "financial": "secondary"}"""
+    """e.g. {"governance": "primary", "financial": "secondary"}"""
     s = GUIDE.scope_for(standard)
     return {**{c: "secondary" for c in s["secondary"]}, **{c: "primary" for c in s["primary"]}}
 
 
 def eligible_categories(standard: str) -> list[str]:
-    """الملف مؤهل للمعيار إذا تصنيفه الأساسي أو الثانوي ضمن هذي القائمة. other ما تدخل أبداً."""
+    """A file is eligible for a standard if its primary or secondary class is in this list. other never is."""
     return [c for c in scope_roles(standard) if c != "other"]
 
 
 def source_boost(standard: str, file_primary_category: str | None) -> float:
-    """تعزيز بسيط لملفات المصدر الأساسي للمعيار."""
+    """Small boost for the standard's primary source files."""
     return PRIMARY_BOOST if scope_roles(standard).get(file_primary_category) == "primary" else 0.0

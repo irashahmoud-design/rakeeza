@@ -1,8 +1,8 @@
-"""فحص الواجهة في متصفح حقيقي (Playwright، للتطوير فقط: pip install playwright ثم playwright install chromium).
+"""UI check in a real browser (Playwright, development only: pip install playwright, then playwright install chromium).
 
-من مجلد backend:
-  python -m scripts.smoke_ui                                  فحص عرض فقط (ما يستدعي OpenAI)
-  python -m scripts.smoke_ui --upload ملف.docx --code S1-...   رفع حقيقي واحد وتقييم كود واحد (له تكلفة)
+From backend/:
+  python -m scripts.smoke_ui                                 rendering only (no OpenAI calls)
+  python -m scripts.smoke_ui --upload file.docx --code S1-...  one real upload and one requirement evaluation (costs OpenAI usage)
 """
 import argparse
 import json
@@ -36,7 +36,7 @@ def start_server():
 
 
 def launch(pw):
-    """Chromium حق Playwright، ولو ما انثبّت نستخدم Edge الموجود."""
+    """Playwright's Chromium, or the installed Edge if it is missing."""
     try:
         return pw.chromium.launch(), "chromium"
     except Exception:
@@ -90,7 +90,7 @@ def main() -> int:
             check("لا undefined في الملف", "undefined" not in page.locator("#fv").inner_text())
             page.screenshot(path=REPORTS / "ui_file.png")
 
-            # كل أزرار "عرض الدليل" لازم تظلّل الاقتباس
+            # Every 'show evidence' button must highlight its quote
             total = page.locator("#kp .klink").count()
             marked = 0
             for i in range(total):
@@ -100,7 +100,7 @@ def main() -> int:
             expected = sum(len(c["ev"]) for p in data["practices"] for c in p["conds"] if c["m"] != "f")
             check("عرض الدليل مع التظليل", total == expected and marked == total > 0, f"{marked} من {total} (JSON: {expected})")
 
-            # المحادثة المبرمجة تبقى شغالة
+            # The scripted chat keeps working
             page.evaluate("vw('chat')")
             page.evaluate("window.wait=function(){return Promise.resolve()}")
             page.evaluate("ask('وش المواعيد القريبة؟')")
@@ -126,7 +126,7 @@ def main() -> int:
             check("لا أخطاء console", not errors, errors[:3])
             browser.close()
 
-            # بدون الباك (ملف محلي): ترجع للعينة
+            # Without the backend (local file): falls back to the sample
             browser, _ = launch(pw)
             page = browser.new_page()
             page.goto((ROOT / "static" / "index.html").as_uri(), wait_until="domcontentloaded")

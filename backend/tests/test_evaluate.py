@@ -1,4 +1,4 @@
-"""اختبارات التقييم الكامل (تحتاج قاعدة اختبار، وتنتخطّى بدونها). OpenAI والبحث وهميين."""
+"""Full evaluation tests (need the test database, skipped without it). OpenAI and search are faked."""
 import pytest
 
 from app.config import get_settings
@@ -34,7 +34,7 @@ class FakeExtractor:
 
 
 class FakeJudge:
-    """يرجّع القرار المحدد، أو يفشل."""
+    """Returns the given decision, or fails."""
 
     def __init__(self, decision="satisfies"):
         self.decision, self.calls = decision, []
@@ -98,7 +98,7 @@ def test_start_selects_conditions(make_evaluator):
     r = run_row(e.start(["S2"], 3))
     assert r["items_total"] == 3 and r["requirement_codes"] == [c["code"] for c in conditions(["S2"])][:3]
     codes = [conditions()[5]["code"], conditions()[2]["code"]]
-    r2 = run_row(e.start(["S2"], 1, codes))   # codes تتجاهل المعيار والحد
+    r2 = run_row(e.start(["S2"], 1, codes))   # codes ignore the standard and the limit
     assert r2["requirement_codes"] == codes and r2["standards"] is None
     with pytest.raises(KeyError):
         e.start(codes=["NOPE"])
@@ -111,7 +111,7 @@ def test_full_run(make_evaluator):
     e.process(run_id)
     r = run_row(run_id)
     assert (r["status"], r["items_done"], r["items_error"]) == ("done", 3, 0) and r["finished_at"]
-    assert (r["input_tokens"], r["output_tokens"]) == (600, 120)  # الاستخراج + القاضي
+    assert (r["input_tokens"], r["output_tokens"]) == (600, 120)  # Extraction + judge
     assert {x["status"] for x in rows("requirement_results", run_id)} == {"evidence_found"}
     ev = rows("evidence", run_id)
     assert len(ev) == 3 and all(x["verified"] == "exact" and not x["page_corrected"] for x in ev)
@@ -175,7 +175,7 @@ def test_duplicate_pages_are_removed_before_extraction(client, storage, page_ids
     e.process(run_id)
     r = rows("requirement_results", run_id)[0]
     assert [bool(c.get("duplicate")) for c in r["candidates"]] == [False, False, True]
-    assert rows("evidence", run_id)[0]["verified"] == "none"  # P3 ما عاد موجود
+    assert rows("evidence", run_id)[0]["verified"] == "none"  # P3 no longer exists
 
 
 def test_no_candidates_makes_no_call(make_evaluator):
@@ -198,7 +198,7 @@ def test_error_is_stored_then_resumed(make_evaluator):
     e.extractor.answer = lambda code: found()
     e.extractor.calls.clear()
     e.process(run_id)
-    assert e.extractor.calls == [bad]  # الباقي ما انعاد
+    assert e.extractor.calls == [bad]  # The rest was not re-run
     r = run_row(run_id)
     assert (r["status"], r["items_done"], r["items_error"]) == ("done", 3, 0)
     assert len(rows("evidence", run_id)) == 3

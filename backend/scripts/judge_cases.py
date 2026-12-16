@@ -1,6 +1,6 @@
-"""حالات قياس القاضي: نص صفحة واقتباس حرفي منها والجواب الصحيح. من نصوص scripts/make_test_docs.py.
+"""Judge benchmark cases: page text, a verbatim quote from it and the correct answer. Built from scripts/make_test_docs.py.
 
-expected: satisfies | not_satisfies | either (ما تدخل في الدقة)
+expected: satisfies | not_satisfies | either (excluded from accuracy)
 """
 from app.scope import desk_requirements
 
@@ -17,7 +17,7 @@ DOC_TYPES = {BYLAW: "اللائحة الأساسية للجمعية", ASSEMBLY: 
 
 
 def _section(file: str, start: str, end: str) -> str:
-    """من أول start لين قبل end (اقتباس متصل من نص الصفحة)."""
+    """From start up to end (a contiguous quote from the page text)."""
     t = page_text(file)
     i = t.index(start)
     return t[i : t.index(end, i)].strip()
@@ -27,7 +27,7 @@ def _line(file: str, start: str) -> str:
     return next(x for x in page_text(file).splitlines() if x.startswith(start))
 
 
-# (المعرّف، البند، الملف، الاقتباس، الجواب الصحيح)
+# (id, requirement, file, quote, correct answer)
 _CASES = [
     ("a", "S1-P02-C1", BYLAW, _section(BYLAW, "المادة الثالثة", "المادة الرابعة"), "satisfies"),
     ("b1", "S1-P02-C2", BYLAW, _section(BYLAW, "المادة الرابعة", "المادة الخامسة"), "satisfies"),
@@ -38,13 +38,13 @@ _CASES = [
     ("f", "S1-P07-C1", ASSEMBLY, _line(ASSEMBLY, "عُقد اجتماع الجمعية"), "not_satisfies"),
     ("g", "S3-P07-C1", WEAK, _line(WEAK, "نوقش موضوع"), "not_satisfies"),
     ("h", "S1-P16-C7", WEAK, _line(WEAK, "حضر الاجتماع"), "not_satisfies"),
-    # دليل صحيح بصياغة مختلفة عن نص الشرط (الخطوة 13)
-    ("i", "S1-P08-C1", ASSEMBLY_2026, _line(ASSEMBLY_2026, "التأمت"), "satisfies"),          # التأمت/اجتمعت، وتاريخ داخل 2026
-    ("j", "S1-P08-C3", ASSEMBLY_2026, _line(ASSEMBLY_2026, "أقرّت"), "satisfies"),           # موازنة/ميزانية
-    ("k", "S1-P08-C2", ASSEMBLY_2026, _line(ASSEMBLY_2026, "تدارست"), "satisfies"),          # مدقق/مراجع، تدارست/درست
-    ("l", "S1-P08-C4", ASSEMBLY_2026, _line(ASSEMBLY_2026, "استعرضت"), "satisfies"),        # جوهر الشرط بدون تكرار كلماته
-    ("m", "S1-P11-C1", BOARD_2026, _line(BOARD_2026, "صادق مجلس"), "satisfies"),            # صادق/اعتمد، تضارب/تعارض
-    ("n", "S1-P11-C2", BOARD_2026, _line(BOARD_2026, "أقرّ مجلس"), "satisfies"),             # التبليغ عن التجاوزات/الإبلاغ عن المخالفات
+    # Valid evidence worded differently from the requirement
+    ("i", "S1-P08-C1", ASSEMBLY_2026, _line(ASSEMBLY_2026, "التأمت"), "satisfies"),          # Synonyms for 'convened', and a date within 2026
+    ("j", "S1-P08-C3", ASSEMBLY_2026, _line(ASSEMBLY_2026, "أقرّت"), "satisfies"),           # Budget synonyms (موازنة / ميزانية)
+    ("k", "S1-P08-C2", ASSEMBLY_2026, _line(ASSEMBLY_2026, "تدارست"), "satisfies"),          # Auditor and reviewed synonyms
+    ("l", "S1-P08-C4", ASSEMBLY_2026, _line(ASSEMBLY_2026, "استعرضت"), "satisfies"),        # The core of the requirement without repeating its words
+    ("m", "S1-P11-C1", BOARD_2026, _line(BOARD_2026, "صادق مجلس"), "satisfies"),            # Approved and conflict-of-interest synonyms
+    ("n", "S1-P11-C2", BOARD_2026, _line(BOARD_2026, "أقرّ مجلس"), "satisfies"),             # Whistleblowing synonyms
 ]
 
 
